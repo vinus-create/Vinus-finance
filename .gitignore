@@ -41,3 +41,11 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# phase0 2026-11-03
+*.log
+*token*.txt
+*key*.txt
+tokens.json
+*credential*.json
+*secret*

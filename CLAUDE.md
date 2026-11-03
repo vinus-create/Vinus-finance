@@ -52,3 +52,9 @@ When a feature requires a DB schema change (new column, new table, new trigger),
 - Deployment: Vercel (auto from GitHub main)
 - i18n: Cookie-based (`lang` cookie), 3 locales: `en` / `ms` / `zh`
 - Version tracking: `lib/changelog.ts` → `APP_VERSION` + `CHANGELOG[]`
+
+---
+
+## AI 用量打点（勿删）
+
+`lib/ai/gemini.ts` 三个模型工厂的 `withUsageLog(...)` 包装 + `lib/ai/usage-log.ts` 把每次 Gemini 调用的真实 token 上报到统一 AI 用量 Dashboard（Vercel env: USAGE_INGEST_URL/KEY，未配置时自动 no-op）。重构模型工厂时必须保留包装；dashboard 的「连接自检」会在打点消失时报警。
