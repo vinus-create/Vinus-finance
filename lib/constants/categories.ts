@@ -51,6 +51,13 @@ export const EXPENSE_CATEGORIES: CategoryMeta[] = [
   { value: 'loan_repayment', label: 'Bayar Pinjaman', icon: '💰', group: 'Kewangan' },
   { value: 'investment', label: 'Pelaburan', icon: '📈', group: 'Kewangan' },
   { value: 'savings', label: 'Simpanan', icon: '🏧', group: 'Kewangan' },
+  // Business
+  { value: 'stock_purchase', label: 'Beli Stok', icon: '📦', group: 'Kos Perniagaan' },
+  { value: 'advertising', label: 'Iklan', icon: '📣', group: 'Kos Perniagaan' },
+  { value: 'platform_fee', label: 'Yuran Platform', icon: '🏬', group: 'Kos Perniagaan' },
+  { value: 'shipping', label: 'Penghantaran / Logistik', icon: '🚚', group: 'Kos Perniagaan' },
+  { value: 'staff_salary', label: 'Gaji Pekerja', icon: '👷', group: 'Kos Perniagaan' },
+  { value: 'professional_fee', label: 'Yuran Profesional / SSM', icon: '⚖️', group: 'Kos Perniagaan' },
   // Other
   { value: 'other_expense', label: 'Lain-lain', icon: '📌', group: 'Lain-lain' },
 ]

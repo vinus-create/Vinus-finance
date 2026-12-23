@@ -19,6 +19,7 @@ export default function BottomNav() {
   const [customizeOpen, setCustomizeOpen] = useState(false)
 
   const DEFAULT_MORE_ITEMS = [
+    { href: '/tidy',           label: '一分钟整理',           emoji: '🧹' },
     { href: '/bills',          label: t.more_bills,          emoji: '🧾' },
     { href: '/budgets',        label: t.more_budgets,        emoji: '📊' },
     { href: '/loans',          label: t.more_loans,          emoji: '🏦' },

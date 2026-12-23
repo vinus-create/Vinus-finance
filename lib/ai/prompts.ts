@@ -27,7 +27,9 @@ restaurant, grocery, grab_food, coffee, tol, grab_transport, petrol, parking, lr
 touch_n_go, epf_kwsp, socso_perkeso, income_tax, electricity_tnb, water_syabas, internet_telco,
 insurance, rent_mortgage, shopee, lazada, clothing, electronics, household, furniture,
 medical, pharmacy, gym, education, books, entertainment, travel, subscription,
-loan_repayment, investment, savings, other_expense
+loan_repayment, investment, savings,
+stock_purchase, advertising, platform_fee, shipping, staff_salary, professional_fee, other_expense
+(stock_purchase … professional_fee are BUSINESS costs: use them with ledger "business")
 
 INCOME CATEGORIES (use exact values):
 salary, bonus, allowance, reimbursement, freelance,
@@ -167,7 +169,10 @@ BUSINESS (SIDE-HUSTLE) DETECTION — many Malaysians run Shopee/TikTok shops or 
 - Use business_income only for business money that fits none of the above
 - Business SUPPLIES (debit/-) → ledger = "business" with best-fit category:
   descriptions mentioning "stok"/"stock", "supplier", "borong"/"wholesale", "packaging",
-  "kotak"/"boxes", "bubble wrap", "POS system", "Shopee Ads", "TikTok Ads", "Facebook Ads"
+  "kotak"/"boxes", "bubble wrap", "POS system"
+  goods bought for resale / supplier → stock_purchase; Shopee/TikTok/Facebook/Google Ads → advertising;
+  marketplace or payment-gateway charges → platform_fee; courier / freight / logistics → shipping;
+  staff wages → staff_salary; SSM, accountant, lawyer, digital certificate → professional_fee
 - Personal Shopee/Lazada SHOPPING (debit, no business signals) stays ledger "personal", category shopee/lazada
 - When unsure → ledger = "personal" with lower confidence
 

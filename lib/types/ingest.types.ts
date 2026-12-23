@@ -17,6 +17,7 @@ export interface IngestMeta {
   duplicates: ParsedTransaction[]   // certain duplicates — auto-skipped
   suspected: ParsedTransaction[]    // fuzzy duplicates — user-overridable
   candidateAccount: CandidateAccount | null
+  suggestedLedger?: 'personal' | 'business' | null   // where this account's past rows went
 }
 
 /** One row in the POST /api/ingest/save payload */

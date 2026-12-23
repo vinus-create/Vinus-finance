@@ -417,6 +417,21 @@ export async function POST(request: NextRequest) {
     })
   }
 
+  // User rules first (explicit intent wins); before dedup, because a rule can turn
+  // a row into a transfer and the fingerprint includes the type.
+  await applyCategoryRules(supabase, user.id, parseResult.transactions, stmtAccount)
+
+  // Which book did this account's rows go to so far? (company account → business)
+  let suggestedLedger: 'personal' | 'business' | null = null
+  if (detectedAccount) {
+    const { data: past } = await supabase.from('transactions').select('ledger')
+      .eq('user_id', user.id).eq('account_name', detectedAccount.name)
+      .order('transaction_date', { ascending: false }).limit(50)
+    if (past?.length) {
+      suggestedLedger = past.filter(p => p.ledger === 'business').length * 2 > past.length ? 'business' : 'personal'
+    }
+  }
+
   // ─── Import batch + row-level dedup (statement uploads) ────
   let batchId: string | null = null
   let fresh: ParsedTransaction[] = parseResult.transactions
@@ -449,8 +464,7 @@ export async function POST(request: NextRequest) {
     batchId = batch?.id ?? null
   }
 
-  // ─── User rules first (explicit intent wins), then merchant memory + Gemini ───
-  await applyCategoryRules(supabase, user.id, fresh)
+  // ─── Merchant memory, then Gemini, for what is still uncategorised ───
   await enrichCategories(supabase, user.id, fresh)
 
   // ─── Optional: save transactions to DB (legacy immediate-save path) ───────
@@ -507,5 +521,6 @@ export async function POST(request: NextRequest) {
     batchId,
     detectedAccount,
     candidateAccount,
+    suggestedLedger,
   })
 }

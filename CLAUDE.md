@@ -44,7 +44,7 @@ When a feature requires a DB schema change (new column, new table, new trigger),
 
 ## Tech stack quick reference
 
-- Framework: Next.js 16.2.6 App Router (server + client components)
+- Framework: Next.js 16.5.3 App Router (server + client components)
 - Database: Supabase PostgreSQL with Row Level Security
 - AI: Gemini 2.5 Flash Lite (`gemini-2.5-flash-lite`) via `@google/generative-ai`
 - Auth: Supabase Auth (cookie-based SSR)

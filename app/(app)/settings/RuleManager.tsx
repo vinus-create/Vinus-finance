@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { EXPENSE_CATEGORIES } from '@/lib/constants/categories'
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/constants/categories'
 import { getCategoryLabel } from '@/lib/utils/category-i18n'
 import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
 import { useLang } from '@/lib/i18n/LanguageProvider'
@@ -24,6 +24,7 @@ export default function RuleManager() {
   const options = [
     ...EXPENSE_CATEGORIES.map(c => ({ value: c.value as string, label: getCategoryLabel(c.value, 'expense', lang) })),
     ...customCats.map(c => ({ value: c.slug, label: c.label })),
+    ...['own_transfer', ...INCOME_CATEGORIES.map(c => c.value)].map(v => ({ value: v as string, label: getCategoryLabel(v, v === 'own_transfer' ? 'expense' : 'income', lang) })),
   ]
   const labelOf = (slug: string) => options.find(o => o.value === slug)?.label ?? slug
 

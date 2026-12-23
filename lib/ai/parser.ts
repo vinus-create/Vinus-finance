@@ -2,6 +2,7 @@ import { getFlashModel, getFlashModelHQ } from './gemini'
 import { rateToMYR } from '@/lib/utils/fx'
 import { buildTextPrompt, buildImagePrompt, buildBankStatementPrompt, buildVoiceAudioPrompt, buildInvestmentStatementPrompt } from './prompts'
 import type { ExpenseCategory, IncomeCategory, TransactionType, LedgerType } from '@/lib/types/app.types'
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/constants/categories'
 
 // ─── Output Schema ─────────────────────────────────────────────
 
@@ -95,18 +96,10 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
 
 // ─── Validation & Sanitisation ────────────────────────────────
 
-const VALID_EXPENSE_CATEGORIES = new Set([
-  'restaurant','grocery','grab_food','coffee','tol','grab_transport','petrol',
-  'parking','lrt_mrt','touch_n_go','epf_kwsp','socso_perkeso','income_tax',
-  'electricity_tnb','water_syabas','internet_telco','insurance','rent_mortgage',
-  'shopee','lazada','clothing','electronics','medical','pharmacy','gym',
-  'education','books','entertainment','travel','subscription',
-  'loan_repayment','investment','savings','other_expense',
-])
-
-const VALID_INCOME_CATEGORIES = new Set([
-  'salary','bonus','allowance','reimbursement','freelance','business_income','marketplace_payout','sales','service_income','commission','rental_income','dividend','interest','capital_gain','cashback','refund','tax_refund','insurance_claim','gift','prize','government_aid','epf_withdrawal','other_income',
-])
+// One list (lib/constants/categories.ts): hand-copied whitelists here had lost
+// 'household' and 'furniture', so correct AI answers were saved as "other".
+const VALID_EXPENSE_CATEGORIES = new Set<string>([...EXPENSE_CATEGORIES.map(c => c.value), 'lazada'])
+const VALID_INCOME_CATEGORIES = new Set<string>(INCOME_CATEGORIES.map(c => c.value))
 
 // Income categories that signal a business transaction
 const BUSINESS_INCOME_CATEGORIES = new Set([
@@ -154,6 +147,9 @@ function sanitiseTransaction(raw: Record<string, unknown>): ParsedTransaction {
     merchant_name: typeof raw.merchant_name === 'string' ? raw.merchant_name : null,
     reference_number: refRaw !== '' ? refRaw.slice(0, 64) : null,
     transaction_date: dateStr,
+    transaction_time: typeof raw.transaction_time === 'string' && /^([01]\d|2[0-3]):[0-5]\d/.test(raw.transaction_time)
+      ? raw.transaction_time.slice(0, 5)
+      : null,
     account_name: typeof raw.account_name === 'string' ? raw.account_name : 'Cash',
     to_account_name: type === 'transfer' && typeof raw.to_account_name === 'string' && raw.to_account_name.trim() !== ''
       ? raw.to_account_name.trim()
@@ -171,6 +167,12 @@ function parseGeminiJSON(text: string): ParsedTransaction[] {
     return parsed.map(item => sanitiseTransaction(item as Record<string, unknown>))
   }
   return [sanitiseTransaction(parsed as Record<string, unknown>)]
+}
+
+/** "BEGINNING BALANCE" & co. are statement lines, not money moving. */
+export function isBalanceLine(t: Pick<ParsedTransaction, 'description' | 'merchant_name'>): boolean {
+  return /^\W*((beginning|opening|closing|ending|previous|brought forward)\s+balance|balance\s+(b|c)\/?f|baki\s+(awal|akhir|permulaan))\W*$/i
+    .test((t.description || t.merchant_name || '').trim())
 }
 
 /** Parse the bank-statement response which returns { account_info, transactions } */
@@ -191,7 +193,7 @@ function parseBankStatementJSON(text: string): {
 
   const txnRaw = parsed.transactions
   const transactions = Array.isArray(txnRaw)
-    ? txnRaw.map((item: Record<string, unknown>) => sanitiseTransaction(item))
+    ? txnRaw.map((item: Record<string, unknown>) => sanitiseTransaction(item)).filter(t => !isBalanceLine(t))
     : []
 
   const ai = parsed.account_info as Record<string, unknown> | undefined

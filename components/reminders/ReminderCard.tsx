@@ -10,25 +10,7 @@ import { cn } from '@/lib/utils'
 import type { Reminder } from '@/lib/types/app.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import AddReminderSheet from './AddReminderSheet'
-
-/** Format a Date to YYYY-MM-DD using local timezone (avoids UTC shift for UTC+8) */
-function toLocalDateStr(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-/** Advance a date string by one frequency period */
-function advanceDueDate(dateStr: string, freq: string): string {
-  const d = new Date(dateStr + 'T00:00:00')
-  switch (freq) {
-    case 'weekly':  d.setDate(d.getDate() + 7);         break
-    case 'monthly': d.setMonth(d.getMonth() + 1);       break
-    case 'yearly':  d.setFullYear(d.getFullYear() + 1); break
-  }
-  return toLocalDateStr(d)
-}
+import { advanceDate } from '@/lib/utils/outlook'
 
 interface Props {
   reminder: Reminder
@@ -62,7 +44,7 @@ export default function ReminderCard({ reminder }: Props) {
     if (reminder.frequency === 'once') {
       await supabase.from('reminders').update({ status: 'completed' }).eq('id', reminder.id)
     } else {
-      const nextDate = advanceDueDate(reminder.due_date, reminder.frequency)
+      const nextDate = advanceDate(reminder.due_date, reminder.frequency)
       await supabase.from('reminders').update({ due_date: nextDate }).eq('id', reminder.id)
     }
     router.refresh()
@@ -145,7 +127,7 @@ export default function ReminderCard({ reminder }: Props) {
               ? '⏳...'
               : reminder.frequency === 'once'
               ? t.reminder_mark_done
-              : `${t.reminder_done_next} ${advanceDueDate(reminder.due_date, reminder.frequency)}`}
+              : `${t.reminder_done_next} ${advanceDate(reminder.due_date, reminder.frequency)}`}
           </Button>
 
           {/* Edit + Delete row */}

@@ -21,11 +21,11 @@ export async function GET(request: NextRequest) {
 
 // ─── POST: Incoming messages ──────────────────────────────────
 export async function POST(request: NextRequest) {
-  // Meta signs every delivery with the app secret. Enforced once
-  // WHATSAPP_APP_SECRET is set — otherwise anyone could forge a message.
+  // Meta signs every delivery with the app secret. No secret configured = refuse:
+  // otherwise anyone who knows a user's phone number could forge a message.
   const raw = await request.text()
   const appSecret = process.env.WHATSAPP_APP_SECRET
-  if (appSecret && !verifyMetaSignature(raw, request.headers.get('x-hub-signature-256'), appSecret)) {
+  if (!appSecret || !verifyMetaSignature(raw, request.headers.get('x-hub-signature-256'), appSecret)) {
     return NextResponse.json({ status: 'forbidden' }, { status: 401 })
   }
 

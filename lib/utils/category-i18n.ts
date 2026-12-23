@@ -37,6 +37,13 @@ const EXPENSE_LABEL: Record<string, Record<LangCode, string>> = {
   loan_repayment:    { en: 'Loan Repayment',           ms: 'Bayar Pinjaman',           zh: '还款' },
   investment:        { en: 'Investment',               ms: 'Pelaburan',                zh: '投资' },
   savings:           { en: 'Savings',                  ms: 'Simpanan',                 zh: '储蓄' },
+  stock_purchase:    { en: 'Stock Purchase',           ms: 'Beli Stok',                zh: '进货' },
+  advertising:       { en: 'Advertising',              ms: 'Iklan',                    zh: '广告' },
+  platform_fee:      { en: 'Platform Fee',             ms: 'Yuran Platform',           zh: '平台费' },
+  shipping:          { en: 'Shipping / Logistics',     ms: 'Penghantaran / Logistik',  zh: '运费/物流' },
+  staff_salary:      { en: 'Staff Salary',             ms: 'Gaji Pekerja',             zh: '员工薪水' },
+  professional_fee:  { en: 'Professional Fee / SSM',   ms: 'Yuran Profesional / SSM',  zh: '专业费/SSM' },
+  own_transfer:      { en: 'My own money (not counted)', ms: 'Wang sendiri (tidak dikira)', zh: '自己的钱（不算收支）' },  // rules + /tidy only, see lib/utils/tidy.ts
   other_expense:     { en: 'Others',                   ms: 'Lain-lain',                zh: '其他' },
 }
 
@@ -79,6 +86,7 @@ const GROUP_LABEL: Record<string, Record<LangCode, string>> = {
   'Pendidikan':      { en: 'Education',            ms: 'Pendidikan',       zh: '教育' },
   'Hiburan':         { en: 'Entertainment',        ms: 'Hiburan',          zh: '娱乐' },
   'Kewangan':        { en: 'Financial',            ms: 'Kewangan',         zh: '金融' },
+  'Kos Perniagaan':  { en: 'Business Costs',       ms: 'Kos Perniagaan',   zh: '生意成本' },
   'Lain-lain':       { en: 'Others',               ms: 'Lain-lain',        zh: '其他' },
   'Pendapatan':      { en: 'Income',               ms: 'Pendapatan',       zh: '收入' },
   'Pelaburan':       { en: 'Investment',           ms: 'Pelaburan',        zh: '投资' },

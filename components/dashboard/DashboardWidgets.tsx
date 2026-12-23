@@ -11,7 +11,6 @@ interface WidgetSettings {
   fixed_expenses: boolean
   budget: boolean
   projection: boolean
-  reminders: boolean
   ai_tip: boolean
 }
 
@@ -20,7 +19,6 @@ interface WidgetData {
   totalLoans: number
   totalBudget: number
   budgetSpent: number
-  reminders: Array<{ id: string; title: string; amount: number | null; due_date: string }>
   userId: string
 }
 
@@ -28,7 +26,6 @@ const DEFAULT_SETTINGS: WidgetSettings = {
   fixed_expenses: true,
   budget: true,
   projection: true,
-  reminders: true,
   ai_tip: true,
 }
 
@@ -36,7 +33,6 @@ const WIDGET_LABELS: Record<keyof WidgetSettings, string> = {
   fixed_expenses: '🧾 每月固定总支出',
   budget: '📊 月度预算',
   projection: '📈 总预计支出',
-  reminders: '🔔 即将到期提醒',
   ai_tip: '🤖 AI 理财建议',
 }
 
@@ -61,7 +57,7 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
     })
   }
 
-  const { totalBills, totalLoans, totalBudget, budgetSpent, reminders, userId } = data
+  const { totalBills, totalLoans, totalBudget, budgetSpent, userId } = data
   const totalFixed = totalBills + totalLoans
   const projMin = totalFixed
   const projMax = totalFixed + totalBudget
@@ -153,35 +149,6 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
           <div className="flex gap-2 mt-2 text-[10px] text-muted-foreground flex-wrap">
             <span className="bg-muted px-2 py-0.5 rounded-full">固定 RM {totalFixed.toFixed(0)}</span>
             {totalBudget > 0 && <span className="bg-muted px-2 py-0.5 rounded-full">+ 预算 RM {totalBudget.toFixed(0)}</span>}
-          </div>
-        </div>
-      )}
-
-      {/* Widget 4: Upcoming Reminders */}
-      {settings.reminders && reminders.length > 0 && (
-        <div className="p-4 rounded-2xl bg-card border border-border">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">🔔 即将到期（7天内）</p>
-            <Link href="/reminders" className="text-xs text-emerald-600">全部 →</Link>
-          </div>
-          <div className="space-y-2">
-            {reminders.slice(0, 3).map(r => {
-              const daysLeft = Math.ceil((new Date(r.due_date).getTime() - Date.now()) / 86400000)
-              return (
-                <div key={r.id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${daysLeft <= 1 ? 'bg-red-500' : daysLeft <= 3 ? 'bg-amber-400' : 'bg-blue-400'}`} />
-                    <span className="text-sm truncate max-w-[160px]">{r.title}</span>
-                  </div>
-                  <div className="text-right shrink-0">
-                    {r.amount && <span className="text-xs font-medium">RM {Number(r.amount).toFixed(2)}</span>}
-                    <span className={`text-[10px] ml-2 ${daysLeft <= 1 ? 'text-red-500' : daysLeft <= 3 ? 'text-amber-500' : 'text-muted-foreground'}`}>
-                      {daysLeft === 0 ? '今天' : daysLeft === 1 ? '明天' : `${daysLeft}天后`}
-                    </span>
-                  </div>
-                </div>
-              )
-            })}
           </div>
         </div>
       )}

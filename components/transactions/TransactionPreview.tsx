@@ -18,6 +18,7 @@ import SuccessCelebration from '@/components/ui/SuccessCelebration'
 import type { DetectedAccount } from './PDFParser'
 import { todayMY } from '@/lib/utils/date'
 import { pickAccount } from '@/lib/utils/account-alias'
+import { onAccount } from '@/lib/utils/statement-rows'
 
 interface Props {
   transactions: ParsedTransaction[]
@@ -67,17 +68,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
   // the single source of truth — save() must never override a user's choice.
   const [edited, setEdited] = useState<SaveTransactionRow[]>(() => {
     const defaultAccount = detectedAccount?.name ?? ingestMeta?.candidateAccount?.suggested_name ?? null
-    return transactions.map(t => {
-      // A transfer INTO the statement account (e.g. card payment received):
-      // the statement account is the destination — keep the parsed source
-      // ("" = unknown) instead of stamping the statement account on it.
-      const incoming = t.type === 'transfer' && !!defaultAccount && t.to_account_name === defaultAccount
-      return {
-        ...t,
-        account_name: incoming ? (t.account_name ?? '') : (defaultAccount ?? t.account_name),
-        to_account_name: t.to_account_name ?? null,
-      }
-    })
+    return onAccount(transactions, defaultAccount, defaultAccount)
   })
   const [skipped, setSkipped] = useState<SkippedRow[]>(() => [
     ...(ingestMeta?.suspected ?? []).map(t => ({ ...t, certain: false })),
@@ -97,7 +88,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
   // same merchant auto-categorizes on the next import.
   const [catTouched, setCatTouched] = useState<Set<number>>(new Set())
   const [globalLedger, setGlobalLedger] = useState<LedgerType>(() =>
-    transactions.some(tx => tx.ledger === 'business') ? 'business' : 'personal'
+    ingestMeta?.suggestedLedger ?? (transactions.some(tx => tx.ledger === 'business') ? 'business' : 'personal')
   )
   const [globalAccount, setGlobalAccount] = useState<string>(detectedAccount?.name ?? '')
   const { t, lang } = useLang()

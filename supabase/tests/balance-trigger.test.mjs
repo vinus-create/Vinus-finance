@@ -12,19 +12,29 @@ const oldTrigger = m001.slice(m001.indexOf('CREATE OR REPLACE FUNCTION public.fn
                               m001.indexOf('FOR EACH ROW EXECUTE FUNCTION public.update_account_balance();') +
                               'FOR EACH ROW EXECUTE FUNCTION public.update_account_balance();'.length)
 const m002 = readFileSync(new URL('002_integrity_and_security.sql', ROOT), 'utf8')
+const m003 = readFileSync(new URL('003_net_worth_history.sql', ROOT), 'utf8')
 
 const U = '11111111-1111-1111-1111-111111111111'
 const SCHEMA = `
   CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
-  CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$;
+  CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY); INSERT INTO auth.users VALUES ('${U}');
+  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$;
   CREATE TABLE accounts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, name text, account_type text,
-    balance numeric DEFAULT 0, last_statement_date date, updated_at timestamptz, is_active bool DEFAULT true);
+    balance numeric DEFAULT 0, last_statement_date date, updated_at timestamptz, is_active bool DEFAULT true,
+    include_in_net_worth bool DEFAULT true);
   CREATE TABLE transactions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, type text, amount numeric,
     account_name text, to_account_name text, transaction_date date);
   CREATE TABLE monthly_bills (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, auto_deduct_account text);
   CREATE TABLE app_config (key text PRIMARY KEY, value text);
   CREATE TABLE api_usage (day date, tier text, count int, PRIMARY KEY (day, tier));
   CREATE FUNCTION increment_api_usage(p_tier text) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
+  -- mirror production: open "allow all" policies on the old trading tables, enum budgets
+  CREATE TABLE klines (id int); ALTER TABLE klines ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY "allow anon write" ON klines USING (true) WITH CHECK (true);
+  CREATE TYPE expense_category AS ENUM ('groceries');
+  CREATE TABLE budgets (user_id uuid, expense_category expense_category NOT NULL, UNIQUE (user_id, expense_category)); ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
+  INSERT INTO budgets VALUES ('${U}', 'groceries');
+  CREATE FUNCTION handle_new_user() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN RETURN NEW; END $$;
   CREATE TABLE foo_unprotected (id int, user_id uuid);
   CREATE TABLE bar_protected (id int, user_id uuid);
   ALTER TABLE bar_protected ENABLE ROW LEVEL SECURITY;
@@ -79,6 +89,15 @@ assert.equal(await bal(db, 'UOB ONE'), -100, 'g) card payment (unknown source) r
 await tx(db, 'transfer', 999, '', 'UOB ONE', '2026-07-08')
 assert.equal(await bal(db, 'UOB ONE'), -100, 'h) card payment inside the synced statement is not re-applied')
 
+// /tidy "my own money": a row becomes a one-sided transfer and the balance must not move (lib/utils/tidy.ts)
+const spent = await tx(db, 'expense', 70, 'Maybank', null, '2026-07-12'), got = await tx(db, 'income', 45, 'Maybank', null, '2026-07-12')
+assert.equal(await bal(db, 'Maybank'), 865)
+await db.query(`UPDATE transactions SET type = 'transfer', account_name = 'Maybank', to_account_name = NULL WHERE id = $1`, [spent])
+await db.query(`UPDATE transactions SET type = 'transfer', account_name = '', to_account_name = 'Maybank' WHERE id = $1`, [got])
+assert.equal(await bal(db, 'Maybank'), 865, 'h2) marking rows as own money leaves the balance alone')
+await db.query(`DELETE FROM transactions WHERE id = ANY($1)`, [[spent, got]])
+assert.equal(await bal(db, 'Maybank'), 890, 'h2) and deleting them still reverses exactly')
+
 const acctId = (await db.query(`SELECT id FROM accounts WHERE name = 'Maybank'`)).rows[0].id
 await db.query(`SELECT rename_account($1, $2)`, [acctId, '  Maybank Personal  '])
 assert.equal(await bal(db, 'Maybank Personal'), 890, 'i) rename moves no money')
@@ -97,4 +116,20 @@ assert.deepEqual(rls, { foo_unprotected: true, bar_protected: true, app_config: 
 const pol = (await db.query(`SELECT tablename FROM pg_policies WHERE policyname LIKE 'own_rows_%' ORDER BY 1`)).rows.map(r => r.tablename)
 assert.deepEqual(pol, ['foo_unprotected'], 'l) owner policy only added where RLS was off (not to already-protected tables)')
 
-console.log('AFTER  (migration 002): all 15 checks passed — out-of-order import, edit, delete, transfers, card payments, rename, RLS, idempotent')
+
+const q1 = async (sql) => Object.values((await db.query(sql)).rows[0])[0]
+assert.equal(await q1(`SELECT count(*)::int FROM pg_policies WHERE tablename = 'klines'`), 0, 'n) open trading-table policies dropped')
+for (const fn of ['increment_api_usage(text)', 'handle_new_user()'])
+  for (const role of ['anon', 'authenticated'])
+    assert.equal(await q1(`SELECT has_function_privilege('${role}', '${fn}', 'EXECUTE')`), false, `o) ${role} cannot call ${fn}`)
+assert.equal(await q1(`SELECT count(*)::int FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proconfig IS NULL`), 0, 'p) every function has a fixed search_path')
+
+await db.exec(m003); await db.exec(m003)
+await db.query(`INSERT INTO budgets VALUES ($1, 'my_custom_category')`, [U])
+assert.equal(await q1(`SELECT count(*)::int FROM budgets`), 2, 'q) a budget can use a custom category')
+await db.query(`SELECT snapshot_net_worth()`); await db.query(`SELECT snapshot_net_worth()`)
+const snap = (await db.query(`SELECT assets, debts FROM net_worth_snapshots`)).rows
+assert.deepEqual(snap.map(r => [Number(r.assets), Number(r.debts)]), [[880 + 280, 100]], 'r) one snapshot a day: assets and debts apart')
+assert.equal(await q1(`SELECT has_function_privilege('authenticated', 'snapshot_net_worth()', 'EXECUTE')`), false, 's) users cannot trigger snapshots')
+
+console.log('AFTER  (migrations 002 + 003): all checks passed — balances, transfers, card payments, rename, access rules, snapshots, idempotent')

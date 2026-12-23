@@ -24,9 +24,10 @@ import { useRouter } from 'next/navigation'
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
+  defaultTab?: string
 }
 
-export default function QuickAddSheet({ open, onOpenChange }: Props) {
+export default function QuickAddSheet({ open, onOpenChange, defaultTab = 'text' }: Props) {
   const [parsed, setParsed] = useState<ParsedTransaction[] | null>(null)
   const [detectedAccount, setDetectedAccount] = useState<DetectedAccount | null>(null)
   const [ingestMeta, setIngestMeta] = useState<IngestMeta | null>(null)
@@ -81,8 +82,8 @@ export default function QuickAddSheet({ open, onOpenChange }: Props) {
             onSaved={handleSaved}
           />
         ) : (
-          <Tabs defaultValue="text" className="px-4 pb-4 mt-2">
-            <TabsList className="w-full grid grid-cols-6 mb-4 h-auto p-1">
+          <Tabs defaultValue={defaultTab} className="px-4 pb-4 mt-2">
+            <TabsList className="w-full grid grid-cols-6 mb-4 !h-auto p-1">
               <TabsTrigger value="text" className="text-xs py-2 flex-col gap-0.5 h-auto">
                 <span>✍️</span>
                 <span>{t.qa_text}</span>
@@ -118,7 +119,7 @@ export default function QuickAddSheet({ open, onOpenChange }: Props) {
               <ReceiptParser onParsed={handleParsed} />
             </TabsContent>
             <TabsContent value="pdf">
-              <PDFParser onParsed={handleParsed} />
+              <PDFParser onParsed={handleParsed} onSaved={handleSaved} />
             </TabsContent>
             <TabsContent value="investment">
               <InvestmentParser onParsed={() => {}} />

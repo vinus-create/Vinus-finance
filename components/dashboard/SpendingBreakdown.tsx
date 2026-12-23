@@ -4,6 +4,7 @@ import { EXPENSE_CATEGORY_MAP } from '@/lib/constants/categories'
 import type { ExpenseCategory } from '@/lib/types/app.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { getExpenseCategoryLabel } from '@/lib/utils/category-i18n'
+import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
 
 interface CategorySpend {
   category: ExpenseCategory
@@ -17,6 +18,7 @@ interface Props {
 
 export default function SpendingBreakdown({ items, total }: Props) {
   const { t, lang } = useLang()
+  const customCats = useCustomCategories('expense')
   if (items.length === 0) return null
 
   return (
@@ -26,15 +28,15 @@ export default function SpendingBreakdown({ items, total }: Props) {
       </h2>
       <div className="space-y-2.5">
         {items.map(({ category, amount }) => {
-          const cat = EXPENSE_CATEGORY_MAP[category]
-          if (!cat) return null
+          const own = customCats.find(c => c.slug === category)
+          const icon = EXPENSE_CATEGORY_MAP[category]?.icon ?? own?.icon ?? '🏷️'
           const pct = total > 0 ? (amount / total) * 100 : 0
           return (
             <div key={category}>
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-base">{cat.icon}</span>
-                  <span className="text-sm">{getExpenseCategoryLabel(category, lang)}</span>
+                  <span className="text-base">{icon}</span>
+                  <span className="text-sm">{own?.label ?? getExpenseCategoryLabel(category, lang)}</span>
                 </div>
                 <div className="text-right">
                   <span className="text-sm font-semibold">RM {amount.toFixed(2)}</span>

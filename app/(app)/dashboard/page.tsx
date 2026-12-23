@@ -2,7 +2,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getCachedUser } from '@/lib/supabase/get-user'
 import { redirect } from 'next/navigation'
 import PageHeader from '@/components/layout/PageHeader'
-import BalanceSummaryCard from '@/components/dashboard/BalanceSummaryCard'
+import OutlookCard from '@/components/dashboard/OutlookCard'
+import MoneyChart, { type MonthMoney } from '@/components/dashboard/MoneyChart'
 import SpendingBreakdown from '@/components/dashboard/SpendingBreakdown'
 import DashboardWidgets from '@/components/dashboard/DashboardWidgets'
 import MonthNav from '@/components/transactions/MonthNav'
@@ -15,6 +16,18 @@ import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { DATE_LOCALE } from '@/lib/i18n/index'
 import { todayMY, nowMY } from '@/lib/utils/date'
+import { selectAll } from '@/lib/utils/select-all'
+import { upcomingDues, verdict } from '@/lib/utils/outlook'
+
+const CASH_TYPES = ['bank', 'ewallet', 'cash']   // money you can pay with today
+const STALE_DAYS = 35                             // a monthly statement is late after this
+const rm = (n: number) => `RM ${Math.round(n).toLocaleString('en-MY')}`
+
+interface TxnLite {
+  id: string; type: string; amount: number; ledger: string | null; account_name: string
+  transaction_date: string; expense_category: string | null; income_category: string | null
+  description: string | null; merchant_name: string | null
+}
 
 interface Props {
   searchParams: Promise<{ month?: string }>
@@ -28,14 +41,76 @@ export default async function DashboardPage({ searchParams }: Props) {
 
   const { t, lang } = await getServerTranslations()
 
-  // Parse month param, default to current month
   const my = nowMY()  // Malaysia calendar, not the server's UTC
-  let year = my.year
-  let month = my.month
-  if (params.month && /^\d{4}-\d{2}$/.test(params.month)) {
-    const [y, m] = params.month.split('-').map(Number)
-    year = y
-    month = m
+  const key = (y: number, m: number) => {   // m may be out of 1–12
+    const d = new Date(Date.UTC(y, m - 1, 1))
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+  }
+  const monthKeys = Array.from({ length: 12 }, (_, i) => key(my.year, my.month - 11 + i))
+  const wanted = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : null
+  const until = todayMY(30)
+
+  const [txns, accountsRes, remindersRes, untidyRes] = await Promise.all([
+    selectAll<TxnLite>((from, to) => supabase
+      .from('transactions')
+      .select('id, type, amount, ledger, account_name, transaction_date, expense_category, income_category, description, merchant_name')
+      .eq('user_id', user.id)
+      .eq('currency', 'MYR')  // unconverted foreign rows would be summed as MYR
+      .gte('transaction_date', `${wanted && wanted < monthKeys[0] ? wanted : monthKeys[0]}-01`)
+      .order('transaction_date', { ascending: false }).order('id')
+      .range(from, to)),
+    supabase.from('accounts').select('name, account_type, balance, include_in_net_worth, last_statement_date, updated_at')
+      .eq('user_id', user.id).eq('is_active', true),
+    supabase.from('reminders').select('id, title, amount, due_date, frequency')
+      .eq('user_id', user.id).eq('status', 'active').lte('due_date', until),
+    supabase.from('transactions').select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id).or('expense_category.eq.other_expense,income_category.eq.other_income'),
+  ])
+
+  // Without ?month, open the newest month that has anything in it
+  const newest = txns[0]?.transaction_date.slice(0, 7)
+  const selected = wanted ?? (newest && newest < key(my.year, my.month) ? newest : key(my.year, my.month))
+  const [year, month] = selected.split('-').map(Number)
+
+  // ── Next 30 days: cash on hand vs what is due ─────────────
+  const accounts = (accountsRes.data ?? []).map(a => ({ ...a, balance: Number(a.balance) }))
+  const seen = new Map<string, { last: string; business: number; rows: number }>()
+  for (const x of txns) {
+    const e = seen.get(x.account_name) ?? { last: x.transaction_date, business: 0, rows: 0 }
+    e.rows++
+    if (x.ledger === 'business') e.business++
+    seen.set(x.account_name, e)
+  }
+  const isBusiness = (name: string) => { const e = seen.get(name); return !!e && e.business * 2 > e.rows }
+  const asOf = (a: typeof accounts[number]): string | null =>
+    [a.last_statement_date, seen.get(a.name)?.last].filter(Boolean).sort().pop() ?? a.updated_at?.slice(0, 10) ?? null
+
+  const counted = accounts.filter(a => a.include_in_net_worth)
+  const cash = counted.filter(a => CASH_TYPES.includes(a.account_type))
+  const sum = (list: typeof accounts) => list.reduce((s, a) => s + a.balance, 0)
+  const personalCash = sum(cash.filter(a => !isBusiness(a.name)))
+  const businessCash = sum(cash.filter(a => isBusiness(a.name)))
+  const cards = accounts.filter(a => a.account_type === 'credit_card')
+  const dues = upcomingDues((remindersRes.data ?? []) as Parameters<typeof upcomingDues>[0], cards, until)
+  const need = dues.reduce((s, d) => s + d.amount, 0)
+
+  const limit = todayMY(-STALE_DAYS)
+  const fed = [...cash, ...cards].filter(a => a.account_type !== 'cash')   // accounts that come with statements
+  const staleAccounts = fed.filter(a => (asOf(a) ?? '') < limit)
+  const oldest = fed.map(asOf).sort((a, b) => (a ?? '').localeCompare(b ?? ''))[0] ?? null
+
+  // ── Net worth ─────────────────────────────────────────────
+  const debts = counted.reduce((s, a) => s + Math.max(0, -a.balance), 0)
+  const invested = sum(counted.filter(a => !CASH_TYPES.includes(a.account_type) && a.account_type !== 'credit_card'))
+  const untidy = untidyRes.count ?? 0
+
+  // ── 12 months ─────────────────────────────────────────────
+  const months: MonthMoney[] = monthKeys.map(k => ({ key: k, personal: [0, 0], business: [0, 0] }))
+  const byKey = new Map(months.map(m => [m.key, m]))
+  for (const x of txns) {
+    if (x.type === 'transfer') continue
+    const m = byKey.get(x.transaction_date.slice(0, 7))
+    if (m) m[x.ledger === 'business' ? 'business' : 'personal'][x.type === 'income' ? 0 : 1] += Number(x.amount)
   }
 
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString(DATE_LOCALE[lang], {
@@ -43,51 +118,12 @@ export default async function DashboardPage({ searchParams }: Props) {
     year: 'numeric',
   })
 
-  // Build date strings directly — avoid toISOString() which shifts by UTC offset
-  const mm = String(month).padStart(2, '0')
-  const lastDay = new Date(year, month, 0).getDate()
-  const startOfMonth = `${year}-${mm}-01`
-  const endOfMonth = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`
-
-  let txns: Array<Record<string, unknown>> | null = null
-  {
-    const { data: d1, error: e1 } = await supabase
-      .from('transactions')
-      .select('type, amount, expense_category, income_category, description, merchant_name, transaction_date, id, ledger')
-      .eq('currency', 'MYR')  // unconverted foreign rows would be summed as MYR
-      .eq('user_id', user.id)
-      .gte('transaction_date', startOfMonth)
-      .lte('transaction_date', endOfMonth)
-      .order('transaction_date', { ascending: false })
-    if (e1) {
-      const { data: d2 } = await supabase
-        .from('transactions')
-        .select('type, amount, expense_category, income_category, description, merchant_name, transaction_date, id')
-        .eq('currency', 'MYR')  // unconverted foreign rows would be summed as MYR
-        .eq('user_id', user.id)
-        .gte('transaction_date', startOfMonth)
-        .lte('transaction_date', endOfMonth)
-        .order('transaction_date', { ascending: false })
-      txns = (d2 ?? []).map(r => ({ ...r, ledger: 'personal' }))
-    } else {
-      txns = d1
-    }
-  }
-
-  const totalIncome = txns?.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0) ?? 0
-  const totalExpense = txns?.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0) ?? 0
-
-  // Business summary
-  const bizTxns = txns?.filter(t => t.ledger === 'business') ?? []
-  const bizRevenue = bizTxns.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0)
-  const bizExpenses = bizTxns.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0)
-  const bizProfit = bizRevenue - bizExpenses
-  const bizMargin = bizRevenue > 0 ? (bizProfit / bizRevenue) * 100 : 0
-  const hasBizData = bizTxns.length > 0
+  const monthTxns = txns.filter(x => x.transaction_date.startsWith(selected))
+  const totalExpense = monthTxns.filter(x => x.type === 'expense').reduce((s, x) => s + Number(x.amount), 0)
 
   // All expense categories, biggest first
   const catSpend: Record<string, number> = {}
-  for (const txn of txns ?? []) {
+  for (const txn of monthTxns) {
     if (txn.type === 'expense' && txn.expense_category) {
       const cat = txn.expense_category as string
       catSpend[cat] = (catSpend[cat] ?? 0) + Number(txn.amount)
@@ -97,32 +133,23 @@ export default async function DashboardPage({ searchParams }: Props) {
     .sort(([, a], [, b]) => b - a)
     .map(([category, amount]) => ({ category: category as ExpenseCategory, amount }))
 
-  const recent = txns?.slice(0, 5) ?? []
+  const recent = monthTxns.slice(0, 5)
 
   // ── Widget data (parallel fetch) ──────────────────────────
-  const isCurrentMonth = year === my.year && month === my.month
-  const next7Days = todayMY(7)
-  const todayStr = todayMY()
-
-  const [billsRes, loansRes, budgetsRes, remindersRes] = await Promise.all([
+  const [billsRes, loansRes, budgetsRes] = await Promise.all([
     supabase.from('monthly_bills').select('amount, frequency_months').eq('user_id', user.id).eq('is_active', true),
     supabase.from('loans').select('monthly_payment').eq('user_id', user.id).eq('is_active', true).gt('outstanding_balance', 0),
     supabase.from('budgets').select('budget_amount, expense_category').eq('user_id', user.id).eq('period_year', year).eq('period_month', month),
-    isCurrentMonth
-      ? supabase.from('reminders').select('id, title, amount, due_date').eq('user_id', user.id).eq('status', 'active')
-          .gte('due_date', todayStr).lte('due_date', next7Days).order('due_date').limit(5)
-      : Promise.resolve({ data: [] }),
   ])
 
-  const totalBills = (billsRes.data ?? []).reduce((s, b) => s + Number(b.amount), 0)
+  const totalBills = (billsRes.data ?? []).reduce((s, b) => s + Number(b.amount) / (b.frequency_months || 1), 0)
   const totalLoans = (loansRes.data ?? []).reduce((s, l) => s + Number(l.monthly_payment), 0)
   const totalBudget = (budgetsRes.data ?? []).reduce((s, b) => s + Number(b.budget_amount), 0)
   // Budget spent = only spending in categories that have a budget set (matches budget page logic)
   const budgetedCategories = new Set((budgetsRes.data ?? []).map(b => b.expense_category))
-  const budgetSpent = (txns ?? [])
+  const budgetSpent = monthTxns
     .filter(t => t.type === 'expense' && budgetedCategories.has(t.expense_category as string))
     .reduce((s, t) => s + Number(t.amount), 0)
-  const upcomingReminders = (remindersRes.data ?? []) as Array<{ id: string; title: string; amount: number | null; due_date: string }>
 
   return (
     <div>
@@ -135,14 +162,44 @@ export default async function DashboardPage({ searchParams }: Props) {
         }
       />
 
-      {/* Month navigation for dashboard */}
-      <MonthNav year={year} month={month} basePath="/dashboard" />
+      <OutlookCard result={verdict(need, personalCash, businessCash)} need={need} personal={personalCash}
+        business={businessCash} dues={dues} asOf={oldest} stale={staleAccounts.length > 0} />
 
-      <BalanceSummaryCard
-        totalIncome={totalIncome}
-        totalExpense={totalExpense}
-        month={monthLabel}
-      />
+      {/* Net worth */}
+      <Link href="/accounts" className="block mx-4 mt-3 p-4 rounded-2xl bg-card border border-border">
+        <p className="text-xs text-muted-foreground">净资产</p>
+        <p className="text-2xl font-bold tabular-nums">{rm(sum(counted))}</p>
+        <div className="grid grid-cols-3 gap-2 mt-3 text-sm tabular-nums">
+          <div><p className="text-xs text-muted-foreground">💵 现金</p>{rm(personalCash + businessCash)}</div>
+          <div><p className="text-xs text-muted-foreground">📈 投资</p>{rm(invested)}</div>
+          <div><p className="text-xs text-muted-foreground">💳 欠款</p>{rm(debts)}</div>
+        </div>
+      </Link>
+
+      {/* What to do next */}
+      {(staleAccounts.length > 0 || untidy > 0) && (
+        <div className="grid grid-cols-2 gap-3 px-4 mt-3">
+          {staleAccounts.length > 0 && (
+            <Link href="/transactions?new=1&tab=pdf" className="p-4 rounded-2xl bg-card border border-border last:odd:col-span-2">
+              <p className="text-2xl font-bold">📥 {staleAccounts.length}</p>
+              <p className="text-xs text-muted-foreground mt-1">个户口超过一个月没更新，一次选多份对账单导入</p>
+            </Link>
+          )}
+          {untidy > 0 && (
+            <Link href="/tidy" className="p-4 rounded-2xl bg-card border border-border last:odd:col-span-2">
+              <p className="text-2xl font-bold">🧹 {untidy}</p>
+              <p className="text-xs text-muted-foreground mt-1">笔还没分类，点几下就整理好</p>
+            </Link>
+          )}
+        </div>
+      )}
+
+      <MoneyChart months={months} selected={selected} />
+
+      <div className="mt-6"><MonthNav year={year} month={month} basePath="/dashboard" /></div>
+
+      {/* Top spending categories */}
+      <SpendingBreakdown items={topCategories} total={totalExpense} />
 
       {/* Recent Transactions */}
       <section className="px-4 mt-6">
@@ -185,7 +242,7 @@ export default async function DashboardPage({ searchParams }: Props) {
                   <span className="text-xl shrink-0">{icon}</span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{name}</p>
-                    <p className="text-xs text-muted-foreground">{txn.transaction_date as string}</p>
+                    <p className="text-xs text-muted-foreground">{txn.transaction_date}</p>
                   </div>
                   <p className={`text-sm font-semibold ml-3 shrink-0 ${txnType === 'income' ? 'text-emerald-600' : ''}`}>
                     {txnType === 'income' ? '+' : '−'}RM {Number(txn.amount).toFixed(2)}
@@ -197,54 +254,7 @@ export default async function DashboardPage({ searchParams }: Props) {
         )}
       </section>
 
-      {/* Business Summary (only when business transactions exist) */}
-      {hasBizData && (
-        <section className="px-4 mt-6">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-              🏪 {t.business_title}
-            </h2>
-            <a href="/transactions?ledger=business" className="text-sm text-emerald-600 font-medium">
-              {t.dashboard_view_all}
-            </a>
-          </div>
-          <div className="grid grid-cols-4 gap-2 p-4 rounded-2xl bg-card border border-border">
-            <div>
-              <p className="text-[10px] text-muted-foreground">{t.business_revenue}</p>
-              <p className="text-sm font-bold text-emerald-600">RM {bizRevenue.toFixed(0)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-muted-foreground">{t.business_expenses}</p>
-              <p className="text-sm font-bold">RM {bizExpenses.toFixed(0)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] text-muted-foreground">{t.business_profit}</p>
-              <p className={`text-sm font-bold ${bizProfit >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                RM {bizProfit.toFixed(0)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] text-muted-foreground">{t.business_margin}</p>
-              <p className={`text-sm font-bold ${bizMargin >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                {bizMargin.toFixed(1)}%
-              </p>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Dashboard Widgets (customizable) */}
-      <DashboardWidgets data={{
-        totalBills,
-        totalLoans,
-        totalBudget,
-        budgetSpent,
-        reminders: upcomingReminders,
-        userId: user.id,
-      }} />
-
-      {/* Top spending categories */}
-      <SpendingBreakdown items={topCategories} total={totalExpense} />
+      <DashboardWidgets data={{ totalBills, totalLoans, totalBudget, budgetSpent, userId: user.id }} />
 
       <div className="h-4" />
     </div>

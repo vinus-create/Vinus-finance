@@ -7,8 +7,24 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { telegramWebhookSecret } from '@/lib/utils/webhook-auth'
 
 export const runtime = 'nodejs'
+
+/** Re-register our own bot webhook with its secret, so forged updates are refused. */
+async function secureTelegramWebhook(): Promise<string> {
+  const token = process.env.TELEGRAM_BOT_TOKEN
+  if (!token) return 'no bot configured'
+  const api = `https://api.telegram.org/bot${token}`
+  const { result } = await fetch(`${api}/getWebhookInfo`).then(r => r.json())
+  if (!result?.url?.endsWith('/api/telegram/webhook')) return 'webhook not set to this app'
+  const set = await fetch(`${api}/setWebhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: result.url, secret_token: telegramWebhookSecret(token) }),
+  }).then(r => r.json())
+  return set.ok ? 'secured' : 'failed'
+}
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET
@@ -26,7 +42,10 @@ export async function GET(req: NextRequest) {
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
     }
-    return NextResponse.json({ ok: true, pingedAt: new Date().toISOString() })
+    // Net-worth history (migration 003). Without that migration this is a no-op error.
+    await supabase.rpc('snapshot_net_worth')
+    const telegram = await secureTelegramWebhook().catch(() => 'failed')
+    return NextResponse.json({ ok: true, telegram, pingedAt: new Date().toISOString() })
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : 'unknown' },

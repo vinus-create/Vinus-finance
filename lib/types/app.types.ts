@@ -3,6 +3,12 @@
 export type TransactionType = 'income' | 'expense' | 'transfer'
 
 export type ExpenseCategory =
+  | 'stock_purchase'
+  | 'advertising'
+  | 'platform_fee'
+  | 'shipping'
+  | 'staff_salary'
+  | 'professional_fee'
   | 'restaurant'
   | 'grocery'
   | 'grab_food'

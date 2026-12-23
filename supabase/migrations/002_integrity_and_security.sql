@@ -18,6 +18,20 @@ ALTER TABLE IF EXISTS public.technicals    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.option_quotes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS public.positions     ENABLE ROW LEVEL SECURITY;
 
+-- RLS alone closed nothing here: these tables carry "allow all" policies
+-- (USING true) for everyone, anon key included. No policy = service role only.
+-- The rows stay.
+DO $$
+DECLARE r RECORD;
+BEGIN
+  FOR r IN SELECT tablename, policyname FROM pg_policies
+           WHERE schemaname = 'public' AND tablename IN
+             ('bot_trades','klines','market_data','signals','technicals','option_quotes','positions')
+  LOOP
+    EXECUTE format('DROP POLICY %I ON public.%I', r.policyname, r.tablename);
+  END LOOP;
+END $$;
+
 -- Safety net: any per-user table (has user_id) that still has RLS off gets RLS
 -- plus an owner-only policy. Tables already protected are left untouched.
 DO $$
@@ -123,6 +137,25 @@ BEGIN
   UPDATE public.transactions  SET to_account_name     = v_new WHERE user_id = v_user AND to_account_name     = v_old;
   UPDATE public.monthly_bills SET auto_deduct_account = v_new WHERE user_id = v_user AND auto_deduct_account = v_old;
   PERFORM set_config('app.skip_balance', 'off', true);
+END $$;
+
+-- Replaced by fn_apply_txn_to_balances_v2; nothing calls it any more.
+DROP FUNCTION IF EXISTS public.fn_apply_txn_to_balances(UUID, TEXT, NUMERIC, TEXT, TEXT, INTEGER);
+
+-- ─── 4. Function hardening (Supabase security advisor) ────────────────────
+DO $$
+DECLARE r RECORD;
+BEGIN
+  FOR r IN SELECT p.oid::regprocedure AS sig FROM pg_proc p
+           WHERE p.pronamespace = 'public'::regnamespace AND p.prokind = 'f' AND p.proconfig IS NULL
+             AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+  LOOP
+    EXECUTE format('ALTER FUNCTION %s SET search_path = public, pg_temp', r.sig);
+  END LOOP;
+  -- signup trigger function: runs as a trigger, never as an API call
+  IF to_regprocedure('public.handle_new_user()') IS NOT NULL THEN
+    REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+  END IF;
 END $$;
 
 COMMIT;

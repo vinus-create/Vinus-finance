@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction } from '@/lib/ai/parser'
-import { safeEqual } from '@/lib/utils/webhook-auth'
+import { safeEqual, telegramWebhookSecret } from '@/lib/utils/webhook-auth'
 import { todayMY, nowMY } from '@/lib/utils/date'
 
 // Allow function to run up to 60s (Vercel default = 10s, kills slow voice parsing)
@@ -146,10 +146,8 @@ function formatPreview(txn: any): string {
 // ─── Main webhook handler ─────────────────────────────────────
 
 export async function POST(request: NextRequest) {
-  // Telegram echoes the secret_token given to setWebhook in this header. Enforced
-  // once TELEGRAM_WEBHOOK_SECRET is set (then re-register the webhook with it).
-  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET
-  if (webhookSecret && !safeEqual(request.headers.get('x-telegram-bot-api-secret-token'), webhookSecret)) {
+  // Only Telegram knows this header (registered by /api/cron/keepalive).
+  if (!BOT_TOKEN || !safeEqual(request.headers.get('x-telegram-bot-api-secret-token'), telegramWebhookSecret(BOT_TOKEN))) {
     return NextResponse.json({ ok: false }, { status: 401 })
   }
 
@@ -273,39 +271,15 @@ export async function POST(request: NextRequest) {
       )
     } else {
       await sendMsg(chatId,
-        `👋 Hi *${firstName}*! I'm Vinus Finance bot 🤖\n\nTo link your account:\n1. Open Vinus Finance app\n2. Go to Settings → Connect Telegram\n3. Tap the button to auto-link\n\n_Or send: \`/link your@email.com\`_\n_Your Telegram ID: \`${fromId}\`_`
+        `👋 Hi *${firstName}*! I'm Vinus Finance bot 🤖\n\nTo link your account:\n1. Open Vinus Finance app\n2. Go to Settings → Connect Telegram\n3. Tap the button to auto-link`
       )
-    }
-    return NextResponse.json({ ok: true })
-  }
-
-  // ── /link <email> ────────────────────────────────────────────
-  if (text.toLowerCase().startsWith('/link ')) {
-    const email = text.slice(6).trim().toLowerCase()
-    try {
-      const { data: { users } } = await supabase.auth.admin.listUsers()
-      const user = (users as Array<{ id: string; email?: string }>).find(u => u.email?.toLowerCase() === email)
-      if (!user) {
-        await sendMsg(chatId, `❌ No account found for \`${email}\`\n\nCheck your registered email.`)
-      } else {
-        const { error } = await supabase.from('profiles').update({ telegram_id: fromId }).eq('id', user.id)
-        if (error) {
-          await sendMsg(chatId,
-            `⚠️ Failed: \`${error.message}\`\n\nRun this SQL first:\n\`\`\`\nALTER TABLE profiles ADD COLUMN IF NOT EXISTS telegram_id BIGINT;\n\`\`\``
-          )
-        } else {
-          await sendMsg(chatId, `✅ *Linked!* Connected to \`${email}\`\n\nTry: \`rm15 nasi lemak\``)
-        }
-      }
-    } catch (err) {
-      await sendMsg(chatId, `❌ Error: ${String(err)}`)
     }
     return NextResponse.json({ ok: true })
   }
 
   // ── Not linked ────────────────────────────────────────────────
   if (!profile) {
-    await sendMsg(chatId, `❌ Account not linked.\n\nSend: \`/link your@email.com\`\nOr go to Settings → Telegram ID → \`${fromId}\``)
+    await sendMsg(chatId, `❌ Account not linked.\n\nOpen Vinus Finance → Settings → Connect Telegram.`)
     return NextResponse.json({ ok: true })
   }
 

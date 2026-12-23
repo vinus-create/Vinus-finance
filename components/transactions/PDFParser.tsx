@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import type { IngestMeta } from '@/lib/types/ingest.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import BatchImport from './BatchImport'
 
 export interface DetectedAccount {
   id: string
@@ -18,14 +19,16 @@ export interface DetectedAccount {
 
 interface Props {
   onParsed: (transactions: ParsedTransaction[], detectedAccount?: DetectedAccount | null, meta?: IngestMeta | null) => void
+  onSaved: () => void   // several files are saved here, without the review screen
 }
 
 const VALID_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']
 const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png']
 
-export default function PDFParser({ onParsed }: Props) {
+export default function PDFParser({ onParsed, onSaved }: Props) {
   const { t } = useLang()
   const [file, setFile] = useState<File | null>(null)
+  const [batch, setBatch] = useState<File[] | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,9 +56,9 @@ export default function PDFParser({ onParsed }: Props) {
   }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0]
-    if (!f) return
-    handleFileSelect(f)
+    const picked = [...(e.target.files ?? [])]
+    if (picked.length > 1) { setBatch(picked.filter(f => VALID_TYPES.includes(f.type))); return }
+    if (picked[0]) handleFileSelect(picked[0])
   }
 
   function clearFile() {
@@ -112,6 +115,7 @@ export default function PDFParser({ onParsed }: Props) {
         duplicates: data.duplicates ?? [],
         suspected: data.suspected ?? [],
         candidateAccount: data.candidateAccount ?? null,
+        suggestedLedger: data.suggestedLedger ?? null,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : t.err_unknown)
@@ -120,6 +124,8 @@ export default function PDFParser({ onParsed }: Props) {
     }
   }
 
+  if (batch) return <BatchImport files={batch} onCancel={() => setBatch(null)} onSaved={onSaved} />
+
   return (
     <div className="space-y-3">
       {/* Hidden: file picker (PDF + gallery images) */}
@@ -127,6 +133,7 @@ export default function PDFParser({ onParsed }: Props) {
         ref={fileInputRef}
         type="file"
         accept=".pdf,application/pdf,image/jpeg,image/jpg,image/png"
+        multiple
         className="hidden"
         onChange={handleFileChange}
       />
@@ -187,6 +194,7 @@ export default function PDFParser({ onParsed }: Props) {
           >
             <span className="text-2xl">📂</span>
             <span className="text-xs font-medium text-center leading-tight">{t.parser_pdf_select}</span>
+            <span className="text-[11px]">可一次选多份</span>
           </button>
           <button
             onClick={() => cameraInputRef.current?.click()}
