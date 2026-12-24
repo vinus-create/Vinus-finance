@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useState, useEffect, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -230,6 +231,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
       })
       const data = await res.json()
       if (!data.success) throw new Error(data.error ?? t.preview_error_save)
+      if (data.mergedManual) toast.success(`${data.mergedManual} 笔你手记过，已和对账单合并`)
 
       // Remember hand-picked categories so the next import auto-applies them.
       // Fire-and-forget: a failed memory write must never block the save.

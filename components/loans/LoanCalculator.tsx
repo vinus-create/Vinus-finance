@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -82,7 +82,7 @@ function CalcForm({ islamicMode }: { islamicMode: boolean }) {
   const [principal, setPrincipal] = useState('300000')
   const [rate, setRate] = useState('4.0')
   const [years, setYears] = useState('30')
-  const [method, setMethod] = useState(islamicMode ? 'islamic_bba' : 'reducing_balance')
+  const [picked, setMethod] = useState('')
   const [result, setResult] = useState<CalcResult | null>(null)
 
   const CONVENTIONAL_METHODS = [
@@ -100,9 +100,7 @@ function CalcForm({ islamicMode }: { islamicMode: boolean }) {
   const methods = islamicMode ? ISLAMIC_METHODS : CONVENTIONAL_METHODS
   const rateLabel = islamicMode ? t.form_profit_rate : t.form_interest_rate
 
-  useMemo(() => {
-    setMethod(islamicMode ? 'islamic_bba' : 'reducing_balance')
-  }, [islamicMode])
+  const method = methods.some(m => m.value === picked) ? picked : methods[0].value
 
   function handleCalc() {
     const P = parseFloat(principal)

@@ -9,6 +9,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { useFabAction } from '@/lib/hooks/useFabAction'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { advanceDate } from '@/lib/utils/outlook'
 
 interface Props {
   initialBills: MonthlyBill[]
@@ -109,7 +110,7 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
   onDelete: (id: string) => void
   deletingId: string | null
 }) {
-  const today = new Date().getDate()
+  const today = nowMY().day
   const daysLeft = bill.due_day - today
   const isDue = daysLeft <= 3 && daysLeft >= 0
   const isOverdue = daysLeft < 0
@@ -150,6 +151,13 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
       if (txnErr) throw new Error(txnErr.message)
 
       // Balance is updated automatically by DB trigger (trg_update_account_balance)
+
+      // Its reminder (made by AddBillSheet with the same title) moves on, or the home page keeps asking for it
+      const { data: rem } = await supabase.from('reminders').select('id, due_date, frequency').eq('user_id', user.id).eq('status', 'active').eq('title', bill.name).lte('due_date', todayMY(7)).limit(1)
+      if (rem?.[0]) {
+        const { error: remErr } = await supabase.from('reminders').update({ due_date: advanceDate(rem[0].due_date, rem[0].frequency) }).eq('id', rem[0].id)
+        if (remErr) toast.error('已扣款，但提醒没有更新')
+      }
       toast.success(`已从 ${bill.auto_deduct_account} 扣除 RM ${payAmount.toFixed(2)}`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '扣款失败')

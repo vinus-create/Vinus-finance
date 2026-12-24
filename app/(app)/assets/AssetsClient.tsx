@@ -12,6 +12,8 @@ import type { UserAsset, UserAssetType } from '@/lib/types/app.types'
 import { cn } from '@/lib/utils'
 import { useFabAction } from '@/lib/hooks/useFabAction'
 import { IconTile, ic } from '@/components/ui/icon'
+import { must } from '@/lib/utils/must'
+import { toast } from 'sonner'
 
 const ASSET_TYPES: { value: UserAssetType; labelKey: string; emoji: string }[] = [
   { value: 'property',   labelKey: 'asset_type_property',  emoji: '🏠' },
@@ -75,10 +77,10 @@ export default function AssetsClient({ assets }: Props) {
       }
 
       if (editAsset) {
-        await supabase.from('user_assets').update(payload).eq('id', editAsset.id)
+        await must(supabase.from('user_assets').update(payload).eq('id', editAsset.id))
         setEditAsset(null)
       } else {
-        await supabase.from('user_assets').insert({ ...payload, user_id: user.id })
+        await must(supabase.from('user_assets').insert({ ...payload, user_id: user.id }))
         setAddOpen(false)
       }
       resetForm(); router.refresh()
@@ -90,7 +92,8 @@ export default function AssetsClient({ assets }: Props) {
   async function handleDelete(id: string) {
     if (!confirm(t.asset_delete_confirm)) return
     const supabase = createClient()
-    await supabase.from('user_assets').delete().eq('id', id)
+    const { error: e } = await supabase.from('user_assets').delete().eq('id', id)
+    if (e) toast.error(e.message)
     router.refresh()
   }
 
@@ -102,10 +105,10 @@ export default function AssetsClient({ assets }: Props) {
     items: assets.filter(a => a.asset_type === value),
   })).filter(g => g.items.length > 0)
 
-  const AssetCard = ({ asset }: { asset: UserAsset }) => {
+  const renderAsset = (asset: UserAsset) => {
     const gain = asset.purchase_price !== null ? asset.estimated_value - asset.purchase_price : null
     return (
-      <div className="p-4 rounded-2xl bg-card border border-border space-y-2">
+      <div key={asset.id} className="p-4 rounded-2xl bg-card border border-border space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             <p className="font-semibold text-sm">{asset.name}</p>
@@ -134,11 +137,13 @@ export default function AssetsClient({ assets }: Props) {
     )
   }
 
-  const FormSheet = ({ open, onClose, title }: { open: boolean; onClose: () => void; title: string }) => (
+  // Plain functions, not components: a component defined in here is a new one on every
+  // keystroke, so the field lost its focus after each letter.
+  const renderForm = (open: boolean, onClose: () => void, title: string) => (
     <Sheet open={open} onOpenChange={v => { if (!v) onClose() }}>
       <SheetContent side="bottom" className="rounded-t-2xl max-h-[85dvh] overflow-y-auto pb-safe">
         <SheetHeader className="mb-4"><SheetTitle>{title}</SheetTitle></SheetHeader>
-        <div className="space-y-3 px-1 pb-6">
+        <div className="space-y-3 px-4 pb-6">
           {/* Asset type selector */}
           <div>
             <p className="text-xs text-muted-foreground mb-2">{t.form_asset_type}</p>
@@ -201,14 +206,14 @@ export default function AssetsClient({ assets }: Props) {
                 RM {group.items.reduce((s, a) => s + a.estimated_value, 0).toLocaleString('en-MY', { minimumFractionDigits: 0 })}
               </p>
             </div>
-            {group.items.map(a => <AssetCard key={a.id} asset={a} />)}
+            {group.items.map(renderAsset)}
           </div>
         ))
       )}
 
 
-      <FormSheet open={addOpen} onClose={() => { setAddOpen(false); resetForm() }} title={t.form_add_asset} />
-      <FormSheet open={!!editAsset} onClose={() => { setEditAsset(null); resetForm() }} title="编辑资产" />
+      {renderForm(addOpen, () => { setAddOpen(false); resetForm() }, t.form_add_asset)}
+      {renderForm(!!editAsset, () => { setEditAsset(null); resetForm() }, '编辑资产')}
     </div>
   )
 }

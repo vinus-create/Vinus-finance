@@ -1,6 +1,5 @@
 import { Resend } from 'resend'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 export interface ReminderEmailData {
   to: string
@@ -67,7 +66,7 @@ export async function sendReminderEmail(data: ReminderEmailData): Promise<void> 
     ? `⏰ Due Tomorrow: ${data.title}`
     : `📅 Upcoming: ${data.title} (in ${data.days_before} days)`
 
-  await resend.emails.send({
+  await new Resend(process.env.RESEND_API_KEY).emails.send({
     from: process.env.RESEND_FROM ?? 'Vinus Finance <noreply@vinusfinance.com>',
     to: data.to,
     subject,

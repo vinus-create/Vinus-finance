@@ -1,129 +1,95 @@
-// GET /api/cron/reminders
-// Called daily at 8:00 AM (configured via vercel.json or external cron)
-// Sends push notifications and emails for due reminders.
+// GET /api/cron/reminders — every day 08:00 Malaysia time (vercel.json)
+// One short message per person: bills due or overdue, and on Mondays the accounts whose
+// statement is getting old. Goes to Telegram and to the phone; e-mail stays per reminder.
+// ?dry=1 counts what would be sent and sends nothing.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendPushToSubscriptions } from '@/lib/notifications/push'
 import { sendReminderEmail } from '@/lib/notifications/email'
+import { tg, type TgButton } from '@/lib/notifications/telegram'
+import { duesToMention, staleAccounts, dailyMessage, dailyText, paidButton, msgLang, STALE_DAYS } from '@/lib/notifications/daily'
 import { todayMY } from '@/lib/utils/date'
 
 export const runtime = 'nodejs'
+export const maxDuration = 60
 
-function localDateStr(date: Date): string {
-  // Returns YYYY-MM-DD in local server time — match what's stored in DB
-  return date.toISOString().slice(0, 10)
-}
-
-function addDays(date: Date, days: number): Date {
-  const d = new Date(date)
-  d.setDate(d.getDate() + days)
-  return d
-}
+const APP = 'https://finance.vinustore.com.my'
 
 export async function GET(req: NextRequest) {
-  // Verify cron secret
-  const auth = req.headers.get('authorization')
   const secret = process.env.CRON_SECRET
-  if (secret && auth !== `Bearer ${secret}`) {
+  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const dry = req.nextUrl.searchParams.get('dry') === '1'
 
-  // Service-role client: a cron request carries no user session, so the
-  // cookie-based client is blocked by RLS and returns zero rows (this is why
-  // reminders silently never fired).
+  // Service-role client: a cron request carries no user session, so RLS would return zero rows
   const supabase = createAdminClient()
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = todayMY()
+  const limit = todayMY(-STALE_DAYS)
 
-  // Fetch all active reminders with notifications enabled
-  const { data: reminders, error } = await supabase
-    .from('reminders')
-    .select('*')
-    .eq('status', 'active')
-    .or('notify_push.eq.true,notify_email.eq.true')
+  const [reminders, accounts, profiles, recent] = await Promise.all([
+    supabase.from('reminders').select('*').eq('status', 'active').or('notify_push.eq.true,notify_email.eq.true'),
+    supabase.from('accounts').select('user_id, name, account_type, balance, last_statement_date').eq('is_active', true),
+    supabase.from('profiles').select('id, locale, telegram_id'),
+    supabase.from('transactions').select('user_id, account_name').gte('transaction_date', limit).limit(1000),
+  ])
+  const failed = reminders.error ?? accounts.error ?? profiles.error ?? recent.error
+  if (failed) return NextResponse.json({ error: failed.message }, { status: 500 })
+  const used = new Set((recent.data ?? []).map(r => `${r.user_id}|${r.account_name}`))
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!reminders || reminders.length === 0) {
-    return NextResponse.json({ sent: 0, message: 'No active reminders with notifications' })
-  }
-
-  let pushed = 0
-  let emailed = 0
+  let telegram = 0, pushed = 0, emailed = 0
+  const plan: Array<{ due: number; stale: number; telegram: boolean }> = []
   const errors: string[] = []
 
-  for (const reminder of reminders) {
-    const dueDate = new Date(reminder.due_date + 'T00:00:00')
-    const notifyDate = addDays(dueDate, -(reminder.days_before ?? 1))
-    const notifyDateStr = localDateStr(notifyDate)
-    const todayStr = todayMY()  // Malaysia date regardless of when the cron fires
+  for (const p of profiles.data ?? []) {
+    const mine = (accounts.data ?? []).filter(a => a.user_id === p.id)
+    const cards = mine.filter(a => a.account_type === 'credit_card').map(a => ({ name: a.name, balance: Number(a.balance) }))
+    const rows = (reminders.data ?? []).filter(r => r.user_id === p.id)
+    const dues = duesToMention(rows.filter(r => r.notify_push), cards, today)
+    const stale = staleAccounts(mine.filter(a => !used.has(`${p.id}|${a.name}`)).map(a => ({ name: a.name, last: a.last_statement_date })), today, limit)
 
-    if (notifyDateStr !== todayStr) continue  // not today
+    const lang = msgLang(p.locale)
+    const t = dailyText(lang)
+    const text = dailyMessage(dues, stale, lang)
+    if (dry) { if (text) plan.push({ due: dues.length, stale: stale.length, telegram: !!p.telegram_id }); continue }
 
-    const daysBeforeLabel = reminder.days_before === 0
-      ? 'due today'
-      : reminder.days_before === 1
-      ? 'due tomorrow'
-      : `due in ${reminder.days_before} days`
+    if (text && p.telegram_id) {
+      const buttons: TgButton[][] = dues.slice(0, 8).map(d => [{ text: `✅ ${d.title} ${t.paid}`, callback_data: paidButton(d) }])
+      const sent = await tg('sendMessage', { chat_id: p.telegram_id, text, reply_markup: { inline_keyboard: [...buttons, [{ text: t.open, url: `${APP}/dashboard` }]] } })
+      if (sent.ok) telegram++
+      else errors.push(`telegram: ${sent.description}`)
+    }
 
-    const pushTitle = `🔔 ${reminder.title}`
-    const pushBody = reminder.amount
-      ? `MYR ${Number(reminder.amount).toFixed(2)} — ${daysBeforeLabel}`
-      : daysBeforeLabel
-
-    // ── Push notification ──────────────────────────────────────
-    if (reminder.notify_push) {
-      const { data: subs } = await supabase
-        .from('push_subscriptions')
-        .select('endpoint, p256dh, auth')
-        .eq('user_id', reminder.user_id)
-
-      if (subs && subs.length > 0) {
+    if (text) {
+      const { data: subs } = await supabase.from('push_subscriptions').select('endpoint, p256dh, auth').eq('user_id', p.id)
+      if (subs?.length) {
         try {
-          await sendPushToSubscriptions(subs, {
-            title: pushTitle,
-            body: pushBody,
-            url: '/reminders',
-            tag: reminder.id,
-          }, async (expiredEndpoint) => {
-            // Clean up expired subscriptions
-            await supabase.from('push_subscriptions').delete().eq('endpoint', expiredEndpoint)
-          })
+          const [head, ...rest] = text.split('\n')
+          await sendPushToSubscriptions(subs, { title: head, body: rest.filter(Boolean).join('\n'), url: dues.length ? '/dashboard' : '/transactions?new=1&tab=pdf', tag: `daily-${today}` },
+            async gone => { await supabase.from('push_subscriptions').delete().eq('endpoint', gone) })
           pushed++
-        } catch (err) {
-          errors.push(`push[${reminder.id}]: ${err}`)
-        }
+        } catch (err) { errors.push(`push: ${err}`) }
       }
     }
 
-    // ── Email ──────────────────────────────────────────────────
-    if (reminder.notify_email) {
-      const { data: { user } } = await supabase.auth.admin.getUserById(reminder.user_id)
-      if (user?.email) {
-        try {
-          await sendReminderEmail({
-            to: user.email,
-            name: user.email.split('@')[0],
-            title: reminder.title,
-            description: reminder.description,
-            amount: reminder.amount,
-            currency: reminder.currency ?? 'MYR',
-            due_date: reminder.due_date,
-            days_before: reminder.days_before ?? 1,
-          })
-          emailed++
-        } catch (err) {
-          errors.push(`email[${reminder.id}]: ${err}`)
-        }
-      }
+    // E-mail: only on the chosen day, as before
+    for (const r of duesToMention(rows.filter(r => r.notify_email), cards, today)) {
+      const full = rows.find(x => x.id === r.id)!
+      if (r.days !== (full.days_before ?? 1)) continue
+      const { data: { user } } = await supabase.auth.admin.getUserById(p.id)
+      if (!user?.email) continue
+      try {
+        await sendReminderEmail({
+          to: user.email, name: user.email.split('@')[0], title: r.title, description: full.description,
+          amount: r.amount, currency: full.currency ?? 'MYR', due_date: r.date, days_before: r.days,
+        })
+        emailed++
+      } catch (err) { errors.push(`email: ${err}`) }
     }
   }
 
-  return NextResponse.json({
-    success: true,
-    pushed,
-    emailed,
-    errors: errors.length > 0 ? errors : undefined,
-    checkedAt: new Date().toISOString(),
-  })
+  return NextResponse.json(dry
+    ? { dry: true, today, plan }
+    : { success: errors.length === 0, telegram, pushed, emailed, errors: errors.length ? errors : undefined, checkedAt: new Date().toISOString() })
 }

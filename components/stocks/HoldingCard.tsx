@@ -9,6 +9,7 @@ import type { StockHolding } from '@/lib/types/app.types'
 import type { PriceData } from './StocksClient'
 import { todayMY } from '@/lib/utils/date'
 import { Icon, ic, IconTile } from '@/components/ui/icon'
+import { must } from '@/lib/utils/must'
 
 // ─── EPF Annual Dividend Helper ───────────────────────────────
 
@@ -30,20 +31,20 @@ function EpfDividendButton({ holding }: { holding: StockHolding }) {
       const today = todayMY()
 
       // Update EPF balance
-      await supabase.from('stock_holdings').update({
+      await must(supabase.from('stock_holdings').update({
         shares: holding.shares + dividendAmt,
         updated_at: new Date().toISOString(),
-      }).eq('id', holding.id)
+      }).eq('id', holding.id))
 
       // Record dividend as income transaction
-      await supabase.from('transactions').insert({
+      await must(supabase.from('transactions').insert({
         user_id: user.id, type: 'income', amount: dividendAmt, currency: 'MYR',
         income_category: 'dividend',
         merchant_name: 'KWSP/EPF',
         description: `EPF 年度红利 ${r}% (${new Date().getFullYear()})`,
         account_name: 'EPF (KWSP)', transaction_date: today,
         ledger: 'personal', is_tax_deductible: false,
-      })
+      }))
 
       toast.success(`EPF 红利 RM ${dividendAmt.toFixed(2)} 已记录`)
       setShowInput(false)

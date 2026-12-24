@@ -91,7 +91,7 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
         const res = await fetch('/api/ingest/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
         const data = await res.json()
         if (!data.success) throw new Error(data.error)
-        const extra = data.skippedDuplicates ? `，跳过 ${data.skippedDuplicates} 笔重复` : ''
+        const extra = `${data.skippedDuplicates ? `，跳过 ${data.skippedDuplicates} 笔重复` : ''}${data.mergedManual ? `，${data.mergedManual} 笔和你手记的合并` : ''}`
         patch(idx, { state: 'saved', note: `存了 ${data.insertedIds.length} 笔${extra}` })
       } catch (e) {
         patch(idx, { state: 'ready', note: `没存成功：${e instanceof Error ? e.message : '请再试'}` })

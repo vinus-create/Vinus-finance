@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { Icon } from '@/components/ui/icon'
+import { toast } from 'sonner'
 
 type PushState = 'unsupported' | 'denied' | 'subscribed' | 'unsubscribed' | 'loading'
 
@@ -37,7 +38,7 @@ export default function NotificationSettings() {
 
   async function enablePush() {
     if (!VAPID_PUBLIC_KEY) {
-      alert('NEXT_PUBLIC_VAPID_PUBLIC_KEY not set in .env.local'); return
+      toast.error('NEXT_PUBLIC_VAPID_PUBLIC_KEY is not set'); return
     }
     setWorking(true)
     try {
@@ -51,14 +52,16 @@ export default function NotificationSettings() {
       })
 
       const json = sub.toJSON()
-      await fetch('/api/push/subscribe', {
+      const res = await fetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
       })
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`)
       setPushState('subscribed')
     } catch (err) {
       console.error('[Push] Subscribe failed:', err)
+      toast.error(err instanceof Error ? err.message : t.err_unknown)
     } finally {
       setWorking(false)
     }

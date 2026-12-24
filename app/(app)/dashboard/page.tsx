@@ -20,9 +20,9 @@ import { selectAll } from '@/lib/utils/select-all'
 import { upcomingDues, verdict } from '@/lib/utils/outlook'
 import { netWorth, flow, isMoneyBack } from '@/lib/utils/money'
 import { Icon, IconTile } from '@/components/ui/icon'
+import { STALE_DAYS } from '@/lib/notifications/daily'
 
 const CASH_TYPES = ['bank', 'ewallet', 'cash']   // money you can pay with today
-const STALE_DAYS = 35                             // a monthly statement is late after this
 const rm = (n: number) => `RM ${Math.round(n).toLocaleString('en-MY')}`
 
 interface TxnLite {

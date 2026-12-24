@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCachedUser } from '@/lib/supabase/get-user'
 import { redirect, notFound } from 'next/navigation'
@@ -8,12 +9,17 @@ import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { ic } from '@/components/ui/icon'
 
+const STEP = 200   // ponytail: tops out at 1000 rows (Supabase's cap per request); older ones are on the month pages
+
 interface Props {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ show?: string }>
 }
 
-export default async function AccountDetailPage({ params }: Props) {
+export default async function AccountDetailPage({ params, searchParams }: Props) {
   const { id } = await params
+  // One row more than shown tells us whether there is anything older
+  const show = Math.min(1000, Math.max(STEP, Number((await searchParams).show) || STEP))
   const user = await getCachedUser()
   if (!user) redirect('/login')
 
@@ -39,19 +45,20 @@ export default async function AccountDetailPage({ params }: Props) {
   const [{ data: booked }, { data: incoming }] = await Promise.all([
     supabase.from('transactions').select(cols)
       .eq('user_id', user.id).eq('account_name', account.name)
-      .order('transaction_date', { ascending: false }).limit(200),
+      .order('transaction_date', { ascending: false }).order('id').limit(show + 1),
     supabase.from('transactions').select(cols)
       .eq('user_id', user.id).eq('type', 'transfer').eq('to_account_name', account.name)
-      .order('transaction_date', { ascending: false }).limit(200),
+      .order('transaction_date', { ascending: false }).order('id').limit(show + 1),
   ])
   const seen = new Set<string>()
-  const txns = [...(booked ?? []), ...(incoming ?? [])]
+  const all = [...(booked ?? []), ...(incoming ?? [])]
     .filter(r => (seen.has(r.id) ? false : (seen.add(r.id), true)))
     .sort((a, b) =>
       b.transaction_date.localeCompare(a.transaction_date)
       || (b.transaction_time ?? '').localeCompare(a.transaction_time ?? '')
       || String(b.created_at).localeCompare(String(a.created_at)))
-    .slice(0, 200)
+  const more = all.length > show
+  const txns = all.slice(0, show)
 
   // Signed effect of one row on THIS account (MYR only — unconverted foreign
   // rows are shown but not summed).
@@ -80,6 +87,7 @@ export default async function AccountDetailPage({ params }: Props) {
   // A credit card's negative balance is money owed — label it as such
   // instead of showing a "−" under the word 余额.
   const isCardDebt = account.account_type === 'credit_card' && isNegative
+  const OLDER = { zh: '看更早的', en: 'Show older', ms: 'Lihat yang lebih lama' } as const
   const OWED_LABEL = { zh: '欠款', en: 'Amount owed', ms: 'Baki tertunggak' } as const
 
   return (
@@ -113,18 +121,19 @@ export default async function AccountDetailPage({ params }: Props) {
           <EmptyState emoji="💳" title={t.empty_transactions} body={t.empty_transactions_hint} />
         ) : (
           <div className="space-y-5">
-            {Object.entries(groups).map(([monthKey, items]) => {
+            {Object.entries(groups).map(([monthKey, items], i, months) => {
               const [y, m] = monthKey.split('-')
               const label = new Date(Number(y), Number(m) - 1).toLocaleDateString(lang, { year: 'numeric', month: 'long' })
               const monthTotal = items.reduce((sum, txn) => sum + effect(txn), 0)
+              const cutOff = more && i === months.length - 1   // the oldest month shown may not be complete
 
               return (
                 <div key={monthKey}>
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{ic(label)}</p>
-                    <p className={`text-xs font-semibold ${monthTotal >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                    {!cutOff && <p className={`text-xs font-semibold ${monthTotal >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                       {monthTotal >= 0 ? '+' : ''}RM {monthTotal.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
-                    </p>
+                    </p>}
                   </div>
                   <div className="rounded-xl bg-card border border-border overflow-hidden divide-y divide-border">
                     {items.map(txn => (
@@ -140,6 +149,11 @@ export default async function AccountDetailPage({ params }: Props) {
                 </div>
               )
             })}
+            {more && show < 1000 && (
+              <Link href={`/accounts/${id}?show=${show + STEP}`} scroll={false} className="block rounded-xl border border-border bg-card py-3 text-center text-sm font-medium text-emerald-700">
+                {OLDER[lang]}
+              </Link>
+            )}
           </div>
         )}
       </div>

@@ -42,12 +42,10 @@ export default function ReminderCard({ reminder }: Props) {
   async function markDone() {
     setLoading(true)
     const supabase = createClient()
-    if (reminder.frequency === 'once') {
-      await supabase.from('reminders').update({ status: 'completed' }).eq('id', reminder.id)
-    } else {
-      const nextDate = advanceDate(reminder.due_date, reminder.frequency)
-      await supabase.from('reminders').update({ due_date: nextDate }).eq('id', reminder.id)
-    }
+    const { error } = await supabase.from('reminders').update(reminder.frequency === 'once'
+      ? { status: 'completed' }
+      : { due_date: advanceDate(reminder.due_date, reminder.frequency) }).eq('id', reminder.id)
+    if (error) toast.error(error.message)
     router.refresh()
     setLoading(false)
   }

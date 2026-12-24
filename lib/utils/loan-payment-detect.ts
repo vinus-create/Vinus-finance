@@ -113,13 +113,14 @@ export async function detectAndRecordLoanPayments(
     const full = t.amount >= loan.monthly_payment * (1 - AMOUNT_TOLERANCE)
     const remaining = Math.max(0, (loan.remaining_months ?? loan.tenure_months) - (full ? 1 : 0))
     const nextDate = full ? advanceMonths(loan.next_payment_date ?? loan.start_date, 1) : loan.next_payment_date
-    await supabase.from('loans').update({
+    const { error: loanErr } = await supabase.from('loans').update({
       outstanding_balance: balanceAfter,
       remaining_months: remaining,
       next_payment_date: nextDate,
       is_active: balanceAfter > 0,
       updated_at: new Date().toISOString(),
     }).eq('id', loan.id)
+    if (loanErr) { await supabase.from('loan_payments').delete().eq('transaction_id', t.id); continue }   // both or neither
 
     // keep the in-memory copy current in case one import has several installments
     loan.outstanding_balance = balanceAfter

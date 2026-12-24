@@ -4,93 +4,31 @@ import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction
 import { safeEqual, telegramWebhookSecret } from '@/lib/utils/webhook-auth'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { flow } from '@/lib/utils/money'
+import { must } from '@/lib/utils/must'
 import { encodeTxn, decodeTxn } from '@/lib/utils/telegram-callback'
+import { tg, tgDownload, md, type TgButton } from '@/lib/notifications/telegram'
+import { readPaidButton, dailyText, msgLang } from '@/lib/notifications/daily'
+import { advanceDate } from '@/lib/utils/outlook'
 
 // Allow function to run up to 60s (Vercel default = 10s, kills slow voice parsing)
 export const maxDuration = 60
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN
+// Written to transactions.notes, so /undo only ever removes what this bot saved
+const SOURCE = 'Telegram'
 
 // ─── Telegram API helpers ─────────────────────────────────────
 
-async function sendMsg(chatId: number, text: string) {
-  if (!BOT_TOKEN) return
-  await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'Markdown' }),
-  }).catch(e => console.error('[TG send]', e))
-}
+const sendMsg = (chatId: number, text: string) => tg('sendMessage', { chat_id: chatId, text, parse_mode: 'Markdown' })
+const editMsg = (chatId: number, msgId: number, text: string) => tg('editMessageText', { chat_id: chatId, message_id: msgId, text, parse_mode: 'Markdown' })
+const answerCallback = (callbackId: string, text: string) => tg('answerCallbackQuery', { callback_query_id: callbackId, text })
 
 async function sendConfirm(chatId: number, text: string, saveData: string): Promise<boolean> {
-  if (!BOT_TOKEN) return false
-  const callbackData = `save|${saveData}`
-  // Telegram hard limit: callback_data must be 1–64 bytes
-  if (Buffer.byteLength(callbackData, 'utf8') > 64) {
-    console.error('[TG confirm] callback_data too long:', callbackData.length, callbackData)
-    return false
-  }
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'Markdown',
-        reply_markup: {
-          inline_keyboard: [[
-            { text: '✅ Save', callback_data: callbackData },
-            { text: '❌ Discard', callback_data: 'discard' },
-          ]]
-        }
-      }),
-    })
-    const data = await res.json() as { ok: boolean; description?: string }
-    if (!data.ok) console.error('[TG confirm fail]', data.description)
-    return data.ok
-  } catch (e) {
-    console.error('[TG confirm]', e)
-    return false
-  }
-}
-
-async function editMsg(chatId: number, msgId: number, text: string) {
-  if (!BOT_TOKEN) return
-  await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/editMessageText`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, message_id: msgId, text, parse_mode: 'Markdown' }),
-  }).catch(() => {})
-}
-
-async function answerCallback(callbackId: string, text: string) {
-  if (!BOT_TOKEN) return
-  await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/answerCallbackQuery`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ callback_query_id: callbackId, text }),
-  }).catch(() => {})
-}
-
-async function getFile(fileId: string): Promise<string | null> {
-  if (!BOT_TOKEN) return null
-  const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getFile?file_id=${fileId}`)
-  const data = await res.json() as { ok: boolean; result?: { file_path: string } }
-  if (!data.ok || !data.result?.file_path) return null
-  return `https://api.telegram.org/file/bot${BOT_TOKEN}/${data.result.file_path}`
-}
-
-async function downloadFile(url: string): Promise<{ base64: string }> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 10000) // 10s max
-  try {
-    const res = await fetch(url, { signal: controller.signal })
-    const buffer = await res.arrayBuffer()
-    return { base64: Buffer.from(buffer).toString('base64') }
-  } finally {
-    clearTimeout(timeout)
-  }
+  const { ok } = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'Markdown', reply_markup: { inline_keyboard: [[
+    { text: '✅ Save', callback_data: `save|${saveData}` },
+    { text: '❌ Discard', callback_data: 'discard' },
+  ]] } })
+  return ok
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -103,9 +41,9 @@ const toButton = (txn: any) => encodeTxn({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function formatPreview(txn: any): string {
   const sign = txn.type === 'income' ? '+' : '-'
-  const name = txn.merchant_name || txn.description || 'Transaction'
+  const name = md(txn.merchant_name || txn.description || '') || 'Transaction'
   const cat = txn.expense_category || txn.income_category || ''
-  return `🔍 *Detected:*\n\n*${name}*\n${sign}RM ${Number(txn.amount).toFixed(2)}\n📅 ${txn.transaction_date}\n🏦 ${txn.account_name || 'Cash'}${cat ? `\n🏷️ ${cat}` : ''}\n\n_Tap ✅ to save or ❌ to discard_`
+  return `🔍 *Detected:*\n\n*${name}*\n${sign}RM ${Number(txn.amount).toFixed(2)}\n📅 ${txn.transaction_date}\n🏦 ${md(txn.account_name || 'Cash')}${cat ? `\n🏷️ ${md(cat)}` : ''}\n\n_Tap ✅ to save or ❌ to discard_`
 }
 
 // ─── Main webhook handler ─────────────────────────────────────
@@ -164,18 +102,43 @@ export async function POST(request: NextRequest) {
         account_name: 'Cash',
         ledger: decoded.ledger,
         is_tax_deductible: decoded.isTax,
+        notes: SOURCE,
       }
       if (decoded.type === 'expense') row.expense_category = decoded.category || 'other_expense'
       else if (decoded.type === 'income') row.income_category = decoded.category || 'other_income'
 
       const { error } = await supabase.from('transactions').insert(row)
       if (error) {
-        await editMsg(chatId, msgId, `❌ Save failed: ${error.message}`)
+        await editMsg(chatId, msgId, `❌ Save failed: ${md(error.message)}`)
       } else {
         const sign = decoded.type === 'income' ? '+' : '-'
         await editMsg(chatId, msgId,
-          `💸 *Saved!*\n\n*${decoded.name || 'Transaction'}*\n${sign}RM ${decoded.amount.toFixed(2)}\n📅 ${decoded.date}\n🏦 Cash\n\n_/undo to delete (10 min)_`
+          `💸 *Saved!*\n\n*${md(decoded.name) || 'Transaction'}*\n${sign}RM ${decoded.amount.toFixed(2)}\n📅 ${decoded.date}\n🏦 Cash\n\n_/undo to delete (10 min)_`
         )
+      }
+      return NextResponse.json({ ok: true })
+    }
+
+    // ✅ on the morning reminder: same rule as the 已付 button on the home page
+    const paid = readPaidButton(cbData)
+    if (paid) {
+      const { data: owner } = await supabase.from('profiles').select('id, locale').eq('telegram_id', fromId).maybeSingle()
+      const words = dailyText(msgLang(owner?.locale))
+      const { data: r } = owner
+        ? await supabase.from('reminders').select('id, title, frequency').eq('id', paid.id).eq('user_id', owner.id).eq('status', 'active').eq('due_date', paid.date).maybeSingle()
+        : { data: null }
+      const next = r && r.frequency !== 'once' ? advanceDate(paid.date, r.frequency) : null
+      // the due date is in the filter, so a second tap cannot skip a month
+      const { error } = r
+        ? await supabase.from('reminders').update({ ...(next ? { due_date: next } : { status: 'completed' }), updated_at: new Date().toISOString() }).eq('id', r.id).eq('due_date', paid.date)
+        : { error: null }
+      await answerCallback(cbId, error ? '❌' : r ? `✅ ${r.title}` : '✅')
+      if (!error) {
+        const rows = ((cbMsg.reply_markup as { inline_keyboard?: TgButton[][] })?.inline_keyboard ?? []).filter(row => row.every(b => b.callback_data !== cbData))
+        await tg('editMessageText', {
+          chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: rows },
+          text: `${cbMsg.text ?? ''}${r ? `\n✅ ${r.title} ${words.paid} · ${next ? `${words.next} ${next}` : words.done}` : ''}`,
+        })
       }
       return NextResponse.json({ ok: true })
     }
@@ -224,11 +187,15 @@ export async function POST(request: NextRequest) {
       }
 
       // Link the account
-      await supabase.from('profiles').update({ telegram_id: fromId }).eq('id', tokenRow.user_id)
+      const { error: linkErr } = await supabase.from('profiles').update({ telegram_id: fromId }).eq('id', tokenRow.user_id)
+      if (linkErr) {
+        await sendMsg(chatId, '❌ Could not link the account. Please try again from Settings.')
+        return NextResponse.json({ ok: true })
+      }
       await supabase.from('telegram_link_tokens').delete().eq('token', token)
 
       await sendMsg(chatId,
-        `✅ *Account linked!*\n\nHi *${firstName}*! Your Vinus Finance account is now connected 🎉\n\nSend me:\n• Text: \`rm15 nasi lemak\`\n• Photo: receipt 📸\n• Voice note 🎤\n\n/help for all commands`
+        `✅ *Account linked!*\n\nHi *${md(firstName)}*! Your Vinus Finance account is now connected 🎉\n\nSend me:\n• Text: \`rm15 nasi lemak\`\n• Photo: receipt 📸\n• Voice note 🎤\n\n/help for all commands`
       )
       return NextResponse.json({ ok: true })
     }
@@ -236,11 +203,11 @@ export async function POST(request: NextRequest) {
     // Normal /start (no token)
     if (profile) {
       await sendMsg(chatId,
-        `👋 Welcome back *${profile.full_name ?? firstName}*!\n\nSend any transaction:\n• Text: \`rm15 nasi lemak\`\n• Photo: receipt 📸\n• Voice note 🎤\n\nCommands: /undo /report /help`
+        `👋 Welcome back *${md(profile.full_name ?? firstName)}*!\n\nSend any transaction:\n• Text: \`rm15 nasi lemak\`\n• Photo: receipt 📸\n• Voice note 🎤\n\nCommands: /undo /report /help`
       )
     } else {
       await sendMsg(chatId,
-        `👋 Hi *${firstName}*! I'm Vinus Finance bot 🤖\n\nTo link your account:\n1. Open Vinus Finance app\n2. Go to Settings → Connect Telegram\n3. Tap the button to auto-link`
+        `👋 Hi *${md(firstName)}*! I'm Vinus Finance bot 🤖\n\nTo link your account:\n1. Open Vinus Finance app\n2. Go to Settings → Connect Telegram\n3. Tap the button to auto-link`
       )
     }
     return NextResponse.json({ ok: true })
@@ -259,13 +226,13 @@ export async function POST(request: NextRequest) {
     if (text === '/undo') {
       const since = new Date(Date.now() - 10 * 60 * 1000).toISOString()
       const { data: last } = await supabase.from('transactions').select('id, merchant_name, description, amount, type')
-        .eq('user_id', userId).gte('created_at', since).order('created_at', { ascending: false }).limit(1).single()
+        .eq('user_id', userId).eq('notes', SOURCE).gte('created_at', since).order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (last) {
-        await supabase.from('transactions').delete().eq('id', last.id)
-        const name = (last.merchant_name as string | null) || (last.description as string | null) || 'transaction'
+        await must(supabase.from('transactions').delete().eq('id', last.id))
+        const name = md((last.merchant_name as string | null) || (last.description as string | null) || '') || 'transaction'
         await sendMsg(chatId, `✅ Deleted: *${name}* RM${Number(last.amount).toFixed(2)}`)
       } else {
-        await sendMsg(chatId, `❌ No recent transaction to undo (10 min only).`)
+        await sendMsg(chatId, `❌ Nothing sent here in the last 10 minutes.`)
       }
 
     // ── /report ──────────────────────────────────────────────────
@@ -303,10 +270,9 @@ export async function POST(request: NextRequest) {
       try {
         const photos = message.photo as Array<{ file_id: string; file_size?: number }>
         const largest = photos.sort((a, b) => (b.file_size ?? 0) - (a.file_size ?? 0))[0]
-        const fileUrl = await getFile(largest.file_id)
-        if (!fileUrl) throw new Error('Could not get file')
-        const { base64 } = await downloadFile(fileUrl)
-        const result = await parseImageTransaction(base64, 'image/jpeg')
+        const file = await tgDownload(largest.file_id)
+        if (!file) throw new Error('Could not get file')
+        const result = await parseImageTransaction(file.toString('base64'), 'image/jpeg')
         if (result.success && result.transactions.length > 0) {
           const txn = result.transactions[0]
           const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn))
@@ -328,10 +294,9 @@ export async function POST(request: NextRequest) {
       await sendMsg(chatId, '🎤 Processing voice note...')
       try {
         const audio = (message.voice ?? message.audio) as Record<string, unknown>
-        const fileUrl = await getFile(audio.file_id as string)
-        if (!fileUrl) throw new Error('Could not get audio file')
-        const { base64 } = await downloadFile(fileUrl)
-        const result = await parseVoiceAudioTransaction(base64, 'audio/ogg')
+        const file = await tgDownload(audio.file_id as string)
+        if (!file) throw new Error('Could not get audio file')
+        const result = await parseVoiceAudioTransaction(file.toString('base64'), 'audio/ogg')
         if (result.success && result.transactions.length > 0) {
           const txn = result.transactions[0]
           const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn))
@@ -367,7 +332,7 @@ async function saveTxn(supabase: any, userId: string, txn: any) {
     expense_category: txn.expense_category, income_category: txn.income_category,
     description: txn.description || null, merchant_name: txn.merchant_name || null,
     transaction_date: txn.transaction_date, account_name: txn.account_name || 'Cash',
-    ledger: txn.ledger || 'personal', is_tax_deductible: txn.is_tax_deductible,
+    ledger: txn.ledger || 'personal', is_tax_deductible: txn.is_tax_deductible, notes: SOURCE,
   })
   if (error) throw new Error(error.message)   // the caller answers "something went wrong" instead of "Saved"
 }
@@ -375,6 +340,6 @@ async function saveTxn(supabase: any, userId: string, txn: any) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function formatSaved(txn: any): string {
   const sign = txn.type === 'income' ? '+' : '-'
-  const name = txn.merchant_name || txn.description || 'Transaction'
-  return `💸 *Saved!*\n\n*${name}*\n${sign}RM ${Number(txn.amount).toFixed(2)}\n📅 ${txn.transaction_date}\n🏦 ${txn.account_name || 'Cash'}\n\n_/undo to delete (10 min)_`
+  const name = md(txn.merchant_name || txn.description || '') || 'Transaction'
+  return `💸 *Saved!*\n\n*${name}*\n${sign}RM ${Number(txn.amount).toFixed(2)}\n📅 ${txn.transaction_date}\n🏦 ${md(txn.account_name || 'Cash')}\n\n_/undo to delete (10 min)_`
 }

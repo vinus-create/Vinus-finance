@@ -6,6 +6,7 @@ import { detectAndRecordLoanPayments, type InsertedTxnLite } from '@/lib/utils/l
 import { autoLinkTaxReliefs } from '@/lib/utils/tax-autolink'
 import { pickAccount, type AccountLite } from '@/lib/utils/account-alias'
 import type { IngestSaveRequest, SaveTransactionRow } from '@/lib/types/ingest.types'
+import { matchManualEntries, type ManualRow } from '@/lib/utils/manual-match'
 
 // ─── POST /api/ingest/save ────────────────────────────────────
 // Persists reviewed/edited parsed transactions. Single write path for the
@@ -104,12 +105,14 @@ export async function POST(request: NextRequest) {
   // 3. Dedup safety net (idempotency: double-tap save / re-submitted batch).
   //    Rows the user explicitly overrode are always inserted.
   const toInsert: SaveTransactionRow[] = []
+  let incomingHashes: string[] = []
   let skippedDuplicates = 0
   {
     const hashes = rows.map(t => computeDedupHash(
       user.id, t.account_name, t.transaction_date, t.type,
       t.amount, t.reference_number ?? null, t.description || null,
     ))
+    incomingHashes = hashes
     const { data: existing } = await supabase
       .from('transactions')
       .select('dedup_hash')
@@ -134,6 +137,7 @@ export async function POST(request: NextRequest) {
   //     imported earlier from the other account's statement. The existing row
   //     becomes the transfer (trigger re-balances), the incoming leg is dropped.
   let mergedTransfers = 0
+  let mergedManual = 0
   let finalRows: SaveTransactionRow[] = toInsert
   {
     const dates = toInsert.map(t => t.transaction_date).filter(Boolean).sort()
@@ -142,11 +146,32 @@ export async function POST(request: NextRequest) {
       const to = new Date(new Date(dates[dates.length - 1]).getTime() + 7 * 86_400_000).toISOString().slice(0, 10)
       const { data: recent } = await supabase
         .from('transactions')
-        .select('id, type, amount, account_name, to_account_name, transaction_date, description, merchant_name, expense_category, income_category')
+        .select('id, type, amount, account_name, to_account_name, transaction_date, description, merchant_name, expense_category, income_category, import_batch_id, dedup_hash')
         .eq('user_id', user.id)
         .gte('transaction_date', from)
         .lte('transaction_date', to)
-      const matched = matchTransfersAgainstDb(toInsert, (recent ?? []) as DbTxnLite[])
+
+      // 3c. Typed in by hand (app or Telegram) and now printed on the statement: keep the typed
+      //     row, move it to the bank's account and date, and do not insert it a second time.
+      let pending = toInsert
+      const mergedIds = new Set<string>()
+      const stmt = body.statementSync?.account_name
+        ? (await supabase.from('accounts').select('account_type, last_statement_date').eq('user_id', user.id).eq('name', body.statementSync.account_name).maybeSingle()).data
+        : null
+      if (stmt && body.statementSync) {
+        const typed = matchManualEntries(toInsert.filter(t => !t.is_duplicate_override), (recent ?? []) as ManualRow[], {
+          account: body.statementSync.account_name, accountIsCash: stmt.account_type === 'cash', lastStatementDate: stmt.last_statement_date, incomingHashes: new Set(incomingHashes),
+        })
+        const kept = new Set<SaveTransactionRow>(typed.rows)
+        for (const m of typed.merges) {
+          const { error } = await supabase.from('transactions').update({ ...m.patch, import_batch_id: body.batchId ?? null }).eq('id', m.id).eq('user_id', user.id)
+          if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+          mergedManual++
+          mergedIds.add(m.id)
+        }
+        pending = toInsert.filter(t => t.is_duplicate_override || kept.has(t))
+      }
+      const matched = matchTransfersAgainstDb(pending, ((recent ?? []) as DbTxnLite[]).filter(r => !mergedIds.has(r.id)))
       finalRows = matched.rows as SaveTransactionRow[]
       mergedTransfers = matched.droppedCount
       for (const c of matched.conversions) {
@@ -168,7 +193,7 @@ export async function POST(request: NextRequest) {
         .update({ status: 'completed', inserted_rows: 0, duplicate_rows: skippedDuplicates })
         .eq('id', body.batchId).eq('user_id', user.id)
     }
-    return NextResponse.json({ success: true, insertedIds: [], skippedDuplicates, mergedTransfers, createdAccounts })
+    return NextResponse.json({ success: true, insertedIds: [], skippedDuplicates, mergedTransfers, mergedManual, createdAccounts })
   }
 
   // 4. Insert — the DB trigger applies all balance effects (incl. transfers)
@@ -294,6 +319,7 @@ export async function POST(request: NextRequest) {
     insertedIds,
     skippedDuplicates,
     mergedTransfers,
+    mergedManual,
     createdAccounts,
     loanPaymentsRecorded,
     taxLinked: taxLink.linkedCount,

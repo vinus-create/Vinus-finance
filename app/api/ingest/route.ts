@@ -16,6 +16,7 @@ import { enrichCategories } from '@/lib/utils/merchant-memory'
 import { applyCategoryRules } from '@/lib/utils/category-rules'
 import type { CandidateAccount } from '@/lib/types/ingest.types'
 import { reconcile, holdingFromTrades } from '@/lib/utils/money'
+import { must } from '@/lib/utils/must'
 
 // ─── POST /api/ingest ─────────────────────────────────────────
 // Accepts multipart/form-data with:
@@ -292,15 +293,15 @@ export async function POST(request: NextRequest) {
           .single()
 
         if (existing) {
-          await supabase.from('stock_holdings').update({
+          await must(supabase.from('stock_holdings').update({
             shares: totalShares,
             avg_cost_price: avgCost,
             is_active: totalShares > 0,
             updated_at: new Date().toISOString(),
-          }).eq('id', existing.id)
+          }).eq('id', existing.id))
         } else if (totalShares > 0) {
           const trade = invResult.trades.find(t => t.ticker === ticker)
-          await supabase.from('stock_holdings').insert({
+          await must(supabase.from('stock_holdings').insert({
             user_id: user.id,
             ticker,
             company_name: trade?.company_name ?? null,
@@ -308,7 +309,7 @@ export async function POST(request: NextRequest) {
             avg_cost_price: avgCost,
             currency: trade?.currency ?? 'USD',
             is_active: true,
-          })
+          }))
         }
       }
     }

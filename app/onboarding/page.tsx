@@ -106,7 +106,6 @@ export default function OnboardingPage() {
 
   // Step 4
   const [phone, setPhone] = useState('')
-  const [telegramId, setTelegramId] = useState('')
 
   async function saveAndFinish(skipAll = false) {
     setSaving(true)
@@ -130,7 +129,6 @@ export default function OnboardingPage() {
       if (maritalStatus)        updates.marital_status = maritalStatus
       if (childrenCount > 0)    updates.children_count = childrenCount
       if (phone.trim())         updates.phone_number   = phone.trim()
-      if (telegramId.trim())    updates.telegram_id    = parseInt(telegramId) || null
 
       const { error } = await supabase.from('profiles').update(updates).eq('id', user.id)
 
@@ -338,23 +336,6 @@ export default function OnboardingPage() {
                 />
                 <p className="text-xs text-muted-foreground mt-1">用于账单到期推送通知</p>
               </div>
-              <div>
-                <div className="flex items-center gap-2 mb-1.5">
-                  <p className="text-sm font-medium">Telegram ID</p>
-                  <span className="text-[10px] bg-blue-100 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400 px-1.5 py-0.5 rounded-full">推荐</span>
-                </div>
-                <Input
-                  value={telegramId}
-                  onChange={e => setTelegramId(e.target.value)}
-                  placeholder="例：123456789"
-                  inputMode="numeric"
-                  className="h-12 text-base font-mono"
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  发送 /start 给 <strong>@VinusFinance_Bot</strong> 获取你的 Telegram ID
-                </p>
-              </div>
-
               {/* Final skip warning */}
               {showSkipWarning && (
                 <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-700 space-y-2">

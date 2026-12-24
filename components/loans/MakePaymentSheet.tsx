@@ -13,6 +13,7 @@ import { AccountDot } from '@/components/accounts/AccountTile'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Loan, Account } from '@/lib/types/app.types'
 import { todayMY } from '@/lib/utils/date'
+import { advanceDate } from '@/lib/utils/outlook'
 
 interface Props {
   loan: Loan
@@ -96,20 +97,7 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
 
       // Balance is updated automatically by DB trigger (trg_update_account_balance)
 
-      // 1b. Persist the amortization split (principal vs interest)
-      await supabase.from('loan_payments').insert({
-        user_id: user.id,
-        loan_id: loan.id,
-        transaction_id: txnRow?.id ?? null,
-        payment_date: date,
-        amount: paymentAmt,
-        principal_component: split.principal,
-        interest_component: split.interest,
-        balance_after: newBalance,
-        is_extra_payment: Math.abs(paymentAmt - loan.monthly_payment) / loan.monthly_payment > 0.05,
-      })
-
-      // 2. Update loan
+      // 2. Update loan. If this fails the payment is taken back, so pressing again cannot book it twice
       const { error: loanErr } = await supabase.from('loans').update({
         outstanding_balance: newBalance,
         remaining_months: newRemaining,
@@ -117,33 +105,35 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
         is_active: newBalance > 0,
         updated_at: new Date().toISOString(),
       }).eq('id', loan.id)
-      if (loanErr) throw new Error(loanErr.message)
+      if (loanErr) {
+        await supabase.from('transactions').delete().eq('id', txnRow.id)
+        throw new Error(loanErr.message)
+      }
 
-      // 3. Advance recurring reminders to next period
-      // Match by linked_loan_id OR by title containing the loan name
-      const { data: linkedReminders } = !full ? { data: [] } : await supabase
-        .from('reminders')
-        .select('id, due_date, frequency')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-        .or(`linked_loan_id.eq.${loan.id},title.ilike.%${loan.name.replace(/'/g, "''")}%`)
+      // 3. Persist the amortization split (principal vs interest)
+      const { error: splitErr } = await supabase.from('loan_payments').insert({
+        user_id: user.id,
+        loan_id: loan.id,
+        transaction_id: txnRow.id,
+        payment_date: date,
+        amount: paymentAmt,
+        principal_component: split.principal,
+        interest_component: split.interest,
+        balance_after: newBalance,
+        is_extra_payment: Math.abs(paymentAmt - loan.monthly_payment) / loan.monthly_payment > 0.05,
+      })
+      if (splitErr) toast.error('还款已记录，但本金和利息明细没有保存')
 
-      for (const reminder of linkedReminders ?? []) {
-        if (reminder.frequency === 'monthly' || reminder.frequency === 'weekly' || reminder.frequency === 'yearly') {
-          // Recurring: advance to next period instead of completing
-          const monthsToAdd = reminder.frequency === 'monthly' ? 1 : reminder.frequency === 'yearly' ? 12 : 0
-          const nextDue = monthsToAdd > 0
-            ? advanceMonths(reminder.due_date, monthsToAdd)
-            : reminder.due_date  // weekly handled separately if needed
-          await supabase.from('reminders')
-            .update({ due_date: nextDue, updated_at: new Date().toISOString() })
-            .eq('id', reminder.id)
-        } else {
-          // One-time reminder: mark as completed
-          await supabase.from('reminders')
-            .update({ status: 'completed', updated_at: new Date().toISOString() })
-            .eq('id', reminder.id)
-        }
+      // 4. Move this loan's reminder to the next period: the linked one, or one that names the
+      //    loan with about the same amount ("Car" must not move "Car insurance")
+      const { data: active } = !full ? { data: [] } : await supabase
+        .from('reminders').select('id, title, amount, due_date, frequency, linked_loan_id').eq('user_id', user.id).eq('status', 'active')
+      const mine = (active ?? []).filter(r => r.linked_loan_id === loan.id
+        || (!r.linked_loan_id && r.title.toLowerCase().includes(loan.name.toLowerCase()) && Math.abs(Number(r.amount ?? 0) - loan.monthly_payment) <= loan.monthly_payment * 0.05))
+      for (const r of mine) {
+        const patch = r.frequency === 'once' ? { status: 'completed' } : { due_date: advanceDate(r.due_date, r.frequency) }
+        const { error: remErr } = await supabase.from('reminders').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', r.id)
+        if (remErr) toast.error('还款已记录，但提醒没有更新')
       }
 
       toast.success(`${loan.name} — ${t.loan_pay_title}`)

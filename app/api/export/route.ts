@@ -1,74 +1,50 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { selectAll } from '@/lib/utils/select-all'
 
-// GET /api/export?month=2026-05  (omit month for all time)
+// Excel runs a cell that starts with one of these as a formula, and these texts come from other people's bank lines
+const cell = (v: unknown) => {
+  let s = v == null ? '' : String(v)
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+const COLUMNS = {
+  Date: 'transaction_date', Time: 'transaction_time', Type: 'type', Amount: 'amount', Currency: 'currency', Merchant: 'merchant_name', Description: 'description',
+  'Expense Category': 'expense_category', 'Income Category': 'income_category', Account: 'account_name', 'To Account': 'to_account_name', Book: 'ledger',
+  Reference: 'reference_number', 'Tax Deductible': 'is_tax_deductible',
+} as const
+
+// GET /api/export?month=2026-05 · ?year=2026 · nothing = everything. &ledger=business|personal
 export async function GET(request: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { searchParams } = new URL(request.url)
-  const month = searchParams.get('month') // YYYY-MM format
+  const p = request.nextUrl.searchParams
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.exec(p.get('month') ?? '')?.[0]
+  const year = /^\d{4}$/.exec(p.get('year') ?? '')?.[0]
+  const ledger = ['business', 'personal'].find(l => l === p.get('ledger'))
+  const [from, to] = month ? [`${month}-01`, `${month}-${new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate()}`] : year ? [`${year}-01-01`, `${year}-12-31`] : []
 
-  let query = supabase
-    .from('transactions')
-    .select('transaction_date, type, amount, currency, merchant_name, description, expense_category, income_category, account_name, is_tax_deductible, created_at')
-    .eq('user_id', user.id)
-    .order('transaction_date', { ascending: false })
-
-  if (month && /^\d{4}-\d{2}$/.test(month)) {
-    const [y, m] = month.split('-').map(Number)
-    const mm = String(m).padStart(2, '0')
-    const lastDay = new Date(y, m, 0).getDate()
-    query = query
-      .gte('transaction_date', `${y}-${mm}-01`)
-      .lte('transaction_date', `${y}-${mm}-${String(lastDay).padStart(2, '0')}`)
-  }
-
-  // Also try to fetch ledger column (may not exist)
-  const { data: rows } = await query
-
-  if (!rows || rows.length === 0) {
-    return new Response('date,type,amount,currency,merchant,description,category,account,tax_deductible\n', {
-      headers: {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="vinus-transactions${month ? `-${month}` : ''}.csv"`,
-      },
+  let rows: Array<Record<string, unknown>>
+  try {
+    rows = await selectAll<Record<string, unknown>>((a, b) => {
+      let q = supabase.from('transactions').select(Object.values(COLUMNS).join(', ')).eq('user_id', user.id)
+      if (from) q = q.gte('transaction_date', from).lte('transaction_date', to)
+      if (ledger) q = q.eq('ledger', ledger)
+      return q.order('transaction_date', { ascending: false }).order('id').range(a, b) as unknown as PromiseLike<{ data: Array<Record<string, unknown>> | null; error: unknown }>
     })
+  } catch {
+    return NextResponse.json({ error: 'Export failed, please try again' }, { status: 500 })   // never an empty file that looks complete
   }
 
-  // Build CSV
-  const headers = ['Date', 'Type', 'Amount', 'Currency', 'Merchant', 'Description', 'Expense Category', 'Income Category', 'Account', 'Tax Deductible']
-  const csvRows = [
-    headers.join(','),
-    ...rows.map(r => [
-      r.transaction_date,
-      r.type,
-      r.amount,
-      r.currency,
-      csvEscape(r.merchant_name ?? ''),
-      csvEscape(r.description ?? ''),
-      r.expense_category ?? '',
-      r.income_category ?? '',
-      csvEscape(r.account_name ?? ''),
-      r.is_tax_deductible ? 'Yes' : 'No',
-    ].join(',')),
-  ]
-
-  const csv = csvRows.join('\r\n')
-  const filename = `vinus-transactions${month ? `-${month}` : '-all'}.csv`
-
-  return new Response(csv, {
+  const lines = [Object.keys(COLUMNS).join(','), ...rows.map(r => Object.values(COLUMNS).map(c => cell(c === 'is_tax_deductible' ? (r[c] ? 'Yes' : 'No') : r[c])).join(','))]
+  // The BOM makes Excel read Chinese names as UTF-8
+  return new Response('\uFEFF' + lines.join('\r\n'), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Disposition': `attachment; filename="vinus-transactions-${month ?? year ?? 'all'}${ledger ? `-${ledger}` : ''}.csv"`,
     },
   })
-}
-
-function csvEscape(value: string): string {
-  if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-    return `"${value.replace(/"/g, '""')}"`
-  }
-  return value
 }

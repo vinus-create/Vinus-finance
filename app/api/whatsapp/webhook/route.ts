@@ -4,6 +4,10 @@ import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction
 import { verifyMetaSignature } from '@/lib/utils/webhook-auth'
 import { todayMY } from '@/lib/utils/date'
 import { flow } from '@/lib/utils/money'
+import { must } from '@/lib/utils/must'
+
+// Written to transactions.notes, so UNDO only ever removes what this bot saved
+const SOURCE = 'WhatsApp'
 
 const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'vinus-finance-verify'
 const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID
@@ -81,13 +85,14 @@ export async function POST(request: NextRequest) {
         .from('transactions')
         .select('id, merchant_name, description, amount, type')
         .eq('user_id', userId)
+        .eq('notes', SOURCE)
         .gte('created_at', tenMinAgo)
         .order('created_at', { ascending: false })
         .limit(1)
-        .single()
+        .maybeSingle()
 
       if (last) {
-        await supabase.from('transactions').delete().eq('id', last.id)
+        await must(supabase.from('transactions').delete().eq('id', last.id))
         const name = (last.merchant_name as string | null) || (last.description as string | null) || 'transaction'
         reply = `✅ Deleted: *${name}* RM${Number(last.amount).toFixed(2)}`
       } else {
@@ -202,6 +207,7 @@ async function saveTxn(supabase: any, userId: string, txn: any) {
     merchant_name: txn.merchant_name || null,
     transaction_date: txn.transaction_date,
     account_name: txn.account_name || 'Cash',
+    notes: SOURCE,
     ledger: txn.ledger || 'personal',
     is_tax_deductible: txn.is_tax_deductible,
   }).select('id').single()

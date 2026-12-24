@@ -14,6 +14,7 @@ import type { Receivable } from '@/lib/types/app.types'
 import { cn } from '@/lib/utils'
 import { todayMY } from '@/lib/utils/date'
 import { ic } from '@/components/ui/icon'
+import { toast } from 'sonner'
 
 interface Props {
   unpaid: Receivable[]
@@ -62,18 +63,20 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
 
   async function handleMarkPaid(id: string) {
     const supabase = createClient()
-    await supabase.from('receivables').update({
+    const { error: e } = await supabase.from('receivables').update({
       is_paid: true,
       paid_date: todayMY(),
       updated_at: new Date().toISOString(),
     }).eq('id', id)
+    if (e) toast.error(e.message)
     router.refresh()
   }
 
   async function handleDelete(id: string) {
     if (!confirm(t.receivable_delete_confirm)) return
     const supabase = createClient()
-    await supabase.from('receivables').delete().eq('id', id)
+    const { error: e } = await supabase.from('receivables').delete().eq('id', id)
+    if (e) toast.error(e.message)
     router.refresh()
   }
 

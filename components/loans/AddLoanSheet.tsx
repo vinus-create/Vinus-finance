@@ -12,6 +12,7 @@ import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Loan } from '@/lib/types/app.types'
 import { todayMY } from '@/lib/utils/date'
 import { Icon, ic } from '@/components/ui/icon'
+import { toast } from 'sonner'
 
 interface Props {
   open: boolean
@@ -138,21 +139,24 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
         updated_at: new Date().toISOString(),
       }
 
+      let loanId = loan?.id ?? null
       if (isEdit && loan) {
         const { error: updateErr } = await supabase.from('loans').update(payload).eq('id', loan.id)
         if (updateErr) throw new Error(updateErr.message)
       } else {
-        const { error: insertErr } = await supabase.from('loans').insert({
+        const { data: made, error: insertErr } = await supabase.from('loans').insert({
           ...payload,
           user_id: user.id,
-        })
+        }).select('id').single()
         if (insertErr) throw new Error(insertErr.message)
+        loanId = made.id
       }
 
       // 🔔 Auto-remind: create monthly bill reminder for loan payment
       if (autoRemind && calc) {
-        await supabase.from('reminders').insert({
+        const { error: remErr } = await supabase.from('reminders').insert({
           user_id: user.id,
+          linked_loan_id: loanId,
           title: `${form.name.trim()} 月供`,
           amount: calc.monthly,
           currency: 'MYR',
@@ -163,6 +167,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
           notify_email: false,
           days_before: 3,
         })
+        if (remErr) toast.error('贷款已保存，但还款提醒没有设好')
       }
 
       onOpenChange(false)

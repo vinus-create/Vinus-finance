@@ -5,9 +5,27 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.112'
+export const APP_VERSION = '1.113'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.113',
+    date: '2026-12-24',
+    title: '🔔 Telegram 每天提醒 + 手记和对账单自动合并',
+    changes: [
+      '🔔 每天早上 8 点，Telegram 告诉你哪些账单快到期或已过期，按「已付」就完成；没有事就不发',
+      '📄 星期一提醒哪些户口的对账单太久没有导入',
+      '🔗 手记过的消费（App 或 Telegram）再导入对账单时会自动合并，不再算两次；类别和名称保留',
+      '📜 户口记录不再停在 200 笔，按「看更早的」继续往下看',
+      '📤 导出 CSV 不再停在 1,000 笔，加上个人/商业、转入户口和时间；Excel 能正确显示中文',
+      '🏠 贷款提醒跟着贷款走：还「车贷」不会把「车贷保险」也往后推；从账单扣款后，提醒也会更新',
+      '🐛 「名下资产」表格每打一个字键盘就关掉 → 已修正',
+      '🐛 字体一直没有套用，英文界面变成 Times → 已修正',
+      '🐛 十几个地方保存失败却没有说，有的还显示成功 → 现在都会告诉你',
+      '🐛 Telegram 的 /undo 会删掉不是它记的交易 → 只删机器人自己记的',
+      '🐛 名称里有 _ 或 * 时，Telegram 收不到回复 → 已修正',
+    ],
+  },
   {
     version: '1.112',
     date: '2026-12-24',

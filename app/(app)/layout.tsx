@@ -4,6 +4,7 @@ import { getCachedUser } from '@/lib/supabase/get-user'
 import BottomNav from '@/components/layout/BottomNav'
 import { FabProvider } from '@/lib/contexts/FabContext'
 import { IconTile } from '@/components/ui/icon'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCachedUser()
@@ -12,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const supabase = await createClient()
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('onboarding_done, is_suspended')
+    .select('onboarding_done, is_suspended, locale')
     .eq('id', user.id)
     .single()
 
@@ -43,6 +44,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!onboardingDone) {
     redirect('/onboarding')
   }
+
+  // The morning message is written in the language the app is used in
+  const { lang } = await getServerTranslations()
+  if (profile && profile.locale !== lang) await supabase.from('profiles').update({ locale: lang }).eq('id', user.id)
 
   return (
     <FabProvider>

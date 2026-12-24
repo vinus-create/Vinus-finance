@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { Icon } from '@/components/ui/icon'
+import { must } from '@/lib/utils/must'
 
 interface Payment {
   installment: number
@@ -61,14 +62,14 @@ export default function TaxPayments({ year }: Props) {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('未登录')
-      await supabase.from('tax_payments').upsert({
+      await must(supabase.from('tax_payments').upsert({
         user_id: user.id,
         assessment_year: year,
         payment_type: type,
         installment,
         amount,
         payment_date: date || null,
-      }, { onConflict: 'user_id,assessment_year,payment_type,installment' })
+      }, { onConflict: 'user_id,assessment_year,payment_type,installment' }))
       toast.success('已保存')
     } catch {
       toast.error('保存失败')

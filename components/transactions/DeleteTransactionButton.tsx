@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { toast } from 'sonner'
 
 interface Props {
   id: string
@@ -19,7 +20,8 @@ export default function DeleteTransactionButton({ id }: Props) {
   async function handleDelete() {
     setLoading(true)
     const supabase = createClient()
-    await supabase.from('transactions').delete().eq('id', id)
+    const { error } = await supabase.from('transactions').delete().eq('id', id)
+    if (error) toast.error(error.message)
     router.refresh()
     setLoading(false)
     setConfirm(false)

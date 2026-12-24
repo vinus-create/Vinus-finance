@@ -12,6 +12,7 @@ import { useLang } from '@/lib/i18n/LanguageProvider'
 import { ACCOUNT_TYPE_CONFIG, MY_INSTITUTIONS } from '@/lib/constants/accounts'
 import type { Account, AccountType } from '@/lib/types/app.types'
 import { Icon, ic } from '@/components/ui/icon'
+import { toast } from 'sonner'
 
 interface Props {
   open: boolean
@@ -153,7 +154,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
         const finalDay = Math.min(clampedDay, lastDayTarget)
         const dueDate = `${targetYear}-${String(normalizedMonth).padStart(2, '0')}-${String(finalDay).padStart(2, '0')}`
 
-        await supabase.from('reminders').insert({
+        const { error: remErr } = await supabase.from('reminders').insert({
           user_id: user.id,
           title: `${form.name.trim()} 信用卡还款`,
           amount: Math.abs(balance),
@@ -165,6 +166,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
           notify_email: false,
           days_before: 3,
         })
+        if (remErr) toast.error('户口已保存，但还款提醒没有设好')
       }
 
       onOpenChange(false)

@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { telegramWebhookSecret } from '@/lib/utils/webhook-auth'
+import { tg } from '@/lib/notifications/telegram'
 
 export const runtime = 'nodejs'
 
@@ -15,21 +16,16 @@ export const runtime = 'nodejs'
 async function secureTelegramWebhook(): Promise<string> {
   const token = process.env.TELEGRAM_BOT_TOKEN
   if (!token) return 'no bot configured'
-  const api = `https://api.telegram.org/bot${token}`
-  const { result } = await fetch(`${api}/getWebhookInfo`).then(r => r.json())
+  const { result } = await tg<{ url?: string }>('getWebhookInfo', {})
   if (!result?.url?.endsWith('/api/telegram/webhook')) return 'webhook not set to this app'
-  const set = await fetch(`${api}/setWebhook`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: result.url, secret_token: telegramWebhookSecret(token) }),
-  }).then(r => r.json())
+  const set = await tg('setWebhook', { url: result.url, secret_token: telegramWebhookSecret(token) })
   return set.ok ? 'secured' : 'failed'
 }
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET
   const auth = req.headers.get('authorization')
-  if (secret && auth !== `Bearer ${secret}`) {
+  if (!secret || auth !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

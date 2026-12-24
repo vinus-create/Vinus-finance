@@ -78,7 +78,8 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    await supabase.from('profiles').update({ telegram_id: null }).eq('id', user.id)
+    const { error: e } = await supabase.from('profiles').update({ telegram_id: null }).eq('id', user.id)
+    if (e) { setTgError(e.message); return }
     setTgLinked(false)
     setTgWaiting(false)
   }
@@ -158,7 +159,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
                 <IconTile e="🤖" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">已绑定 @VinusFinance_Bot</p>
-                  <p className="text-[10px] text-muted-foreground">发送收据/文字/语音到 Telegram 自动记账</p>
+                  <p className="text-[10px] text-muted-foreground">发收据、文字或语音就能记账；每天早上 8 点提醒到期账单</p>
                 </div>
               </div>
               <button onClick={handleDisconnect}

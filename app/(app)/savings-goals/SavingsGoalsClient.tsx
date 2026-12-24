@@ -151,11 +151,12 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
   async function handleDelete(id: string) {
     if (!confirm(t.goal_delete_confirm)) return
     const supabase = createClient()
-    await supabase.from('savings_goals').delete().eq('id', id)
+    const { error: e } = await supabase.from('savings_goals').delete().eq('id', id)
+    if (e) toast.error(e.message)
     router.refresh()
   }
 
-  function GoalCard({ goal }: { goal: SavingsGoal }) {
+  function renderGoal(goal: SavingsGoal) {
     const pct = Math.min(100, Math.round((goal.current_amount / goal.target_amount) * 100))
     const remaining = Math.max(0, goal.target_amount - goal.current_amount)
     const today = todayMY()
@@ -165,7 +166,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
     const ageAtTarget = (userDob && goal.target_date) ? calcAgeAtDate(userDob, goal.target_date) : null
 
     return (
-      <div className="p-4 rounded-2xl bg-card border border-border space-y-3">
+      <div key={goal.id} className="p-4 rounded-2xl bg-card border border-border space-y-3">
         {/* Title row */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
@@ -270,13 +271,13 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
           {active.length > 0 && (
             <div className="space-y-3">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.savings_goals_active}</p>
-              {active.map(g => <GoalCard key={g.id} goal={g} />)}
+              {active.map(renderGoal)}
             </div>
           )}
           {completed.length > 0 && (
             <div className="space-y-3">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t.savings_goals_completed}</p>
-              {completed.map(g => <GoalCard key={g.id} goal={g} />)}
+              {completed.map(renderGoal)}
             </div>
           )}
         </>

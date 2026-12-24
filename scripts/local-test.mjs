@@ -49,7 +49,8 @@ const q = v => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? 
 const put = (table, rows) => db.exec(rows.map(r => `INSERT INTO ${table} (user_id, ${Object.keys(r).join(', ')}) VALUES (${q(USER.id)}, ${Object.values(r).map(q).join(', ')});`).join('\n'))
 await db.exec(`INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES (${q(USER.id)}, ${q(USER.email)}, '{"full_name":"Tan Ah Kow"}');
   INSERT INTO profiles (id, full_name) VALUES (${q(USER.id)}, 'Tan Ah Kow') ON CONFLICT DO NOTHING;
-  UPDATE profiles SET onboarding_done = true, full_name = 'Tan Ah Kow';`)
+  ALTER TABLE profiles ADD COLUMN IF NOT EXISTS telegram_id bigint;
+  UPDATE profiles SET onboarding_done = true, full_name = 'Tan Ah Kow', telegram_id = 4242;`)
 const tx = (d, type, amount, cat, merchant, account, ledger = 'personal', to = null) => ({
   type, amount, merchant_name: merchant, description: merchant, account_name: account, to_account_name: to, ledger, transaction_date: day(d),
   expense_category: type === 'expense' ? cat : null, income_category: type === 'income' ? cat : null })
@@ -147,6 +148,7 @@ async function rest(req, path, p, body) {
   })
 }
 
+const telegramLog = []
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const exp = Math.floor(Date.now() / 1000) + 7 * 86400
 const user = { id: USER.id, email: USER.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: { full_name: 'Tan Ah Kow' }, created_at: new Date().toISOString() }
@@ -162,6 +164,9 @@ http.createServer(async (req, res) => {
     'Access-Control-Expose-Headers': 'Content-Range', ...extra }).end(req.method === 'HEAD' ? '' : text)
   try {
     if (req.method === 'OPTIONS') return send(200)
+    // stand-in for the Telegram Bot API: remembers what the bot said, GET /telegram-log shows it
+    if (url.pathname === '/telegram-log') return send(200, JSON.stringify(telegramLog))
+    if (url.pathname.startsWith('/botlocal/')) { telegramLog.push({ method: url.pathname.slice(10), ...body }); return send(200, '{"ok":true,"result":{"message_id":1}}') }
     if (url.pathname === '/auth/v1/user') return (req.headers.authorization ?? '').endsWith(TOKEN) ? send(200, JSON.stringify(user)) : send(401, '{"message":"no session"}')
     if (url.pathname === '/auth/v1/token') {
       const ok = url.searchParams.get('grant_type') === 'refresh_token' || (body.email === USER.email && body.password === USER.password)
@@ -181,6 +186,7 @@ if (!process.argv.includes('--db-only')) {
   spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-p', String(APP_PORT)], {
     stdio: 'inherit',
     env: { ...process.env, ...blank, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${DB_PORT}`, NEXT_PUBLIC_SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
-      ADMIN_USERNAME: 'ADMIN', ADMIN_PASSWORD: 'local-admin', ADMIN_SECRET: 'local', CRON_SECRET: 'local' },
+      ADMIN_USERNAME: 'ADMIN', ADMIN_PASSWORD: 'local-admin', ADMIN_SECRET: 'local', CRON_SECRET: 'local',
+      TELEGRAM_BOT_TOKEN: 'local', TELEGRAM_API_BASE: `http://127.0.0.1:${DB_PORT}` },
   }).on('exit', c => process.exit(c ?? 0))
 }
