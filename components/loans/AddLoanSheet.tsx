@@ -236,6 +236,10 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
                 </label>
               ))}
             </div>
+            {/* Hire-Purchase (Amendment) Act 2026 */}
+            {form.loan_type === 'car_loan' && form.interest_method === 'flat_rate' && form.start_date >= '2026-06-01' && (
+              <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">2026 年 6 月 1 日起签的车贷，利息改按「余额递减」计算，不再用固定利率。请看合约再选。</p>
+            )}
           </div>
 
           {/* Amounts */}

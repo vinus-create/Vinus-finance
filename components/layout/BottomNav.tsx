@@ -21,6 +21,8 @@ export default function BottomNav() {
 
   const DEFAULT_MORE_ITEMS = [
     { href: '/tidy',           label: '一分钟整理',           emoji: '🧹' },
+    { href: '/business',       label: '生意损益',             emoji: '🏪' },
+    { href: '/receipts',       label: '单据夹',               emoji: '🗂️' },
     { href: '/bills',          label: t.more_bills,          emoji: '🧾' },
     { href: '/budgets',        label: t.more_budgets,        emoji: '📊' },
     { href: '/loans',          label: t.more_loans,          emoji: '🏦' },
@@ -89,8 +91,8 @@ export default function BottomNav() {
                     <LayoutGrid className={cn('w-6 h-6', 'text-muted-foreground')} strokeWidth={1.5} />
                     <span className="text-[10px] text-muted-foreground">{t.nav_more}</span>
                   </SheetTrigger>
-                  <SheetContent side="bottom" className="rounded-t-2xl pb-safe">
-                    <SheetHeader className="mb-4 flex flex-row items-center justify-between pr-8">
+                  <SheetContent side="bottom" className="rounded-t-2xl max-h-[85dvh] overflow-y-auto pb-safe">
+                    <SheetHeader className="mb-1 flex flex-row items-center justify-between pr-8">
                       <SheetTitle>{t.nav_more}</SheetTitle>
                       <button
                         onClick={() => { setMenuOpen(false); setCustomizeOpen(true) }}
@@ -100,7 +102,7 @@ export default function BottomNav() {
                       </button>
                     </SheetHeader>
                     <div className="grid grid-cols-2 gap-3 px-4"
-                         style={{ paddingBottom: 'env(safe-area-inset-bottom, 1rem)' }}>
+                         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.25rem)' }}>
                       {moreItems.map((mi) => (
                         <Link
                           key={mi.href}

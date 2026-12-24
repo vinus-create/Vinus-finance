@@ -1,10 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import AddBillSheet, { type MonthlyBill } from './AddBillSheet'
+import RecurringCard from './RecurringCard'
+import type { Recurring } from '@/lib/utils/recurring'
+import { EXPENSE_CATEGORY_MAP } from '@/lib/constants/categories'
+import type { ExpenseCategory } from '@/lib/types/app.types'
 import EmptyState from '@/components/ui/EmptyState'
 import { useFabAction } from '@/lib/hooks/useFabAction'
 import { todayMY, nowMY } from '@/lib/utils/date'
@@ -13,6 +17,7 @@ import { advanceDate } from '@/lib/utils/outlook'
 
 interface Props {
   initialBills: MonthlyBill[]
+  recurring: Recurring[]
 }
 
 function ordinal(n: number) {
@@ -22,15 +27,16 @@ function ordinal(n: number) {
   return `${n}${s[v] ?? 'th'}`
 }
 
-export default function BillsClient({ initialBills }: Props) {
+export default function BillsClient({ initialBills, recurring }: Props) {
   const router = useRouter()
   const [bills, setBills] = useState<MonthlyBill[]>(initialBills)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [editingBill, setEditingBill] = useState<MonthlyBill | null>(null)
+  const [picked, setPicked] = useState<Recurring | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  useFabAction(() => { setEditingBill(null); setSheetOpen(true) })
+  useFabAction(openAdd)
 
-  function openAdd() { setEditingBill(null); setSheetOpen(true) }
+  function openAdd() { setEditingBill(null); setPicked(null); setSheetOpen(true) }
   function openEdit(b: MonthlyBill) { setEditingBill(b); setSheetOpen(true) }
 
   async function handleDelete(id: string) {
@@ -60,6 +66,8 @@ export default function BillsClient({ initialBills }: Props) {
     })
   }
 
+  const prefill = useMemo(() => picked && { ...picked, emoji: EXPENSE_CATEGORY_MAP[picked.category as ExpenseCategory]?.icon ?? '🧾' }, [picked])
+
   // Group by upcoming due day this month
   const today = nowMY().day
   const upcoming = bills.filter(b => b.due_day >= today)
@@ -67,6 +75,7 @@ export default function BillsClient({ initialBills }: Props) {
 
   return (
     <>
+      <RecurringCard items={recurring} onAdd={r => { setEditingBill(null); setPicked(r); setSheetOpen(true) }} />
       {bills.length === 0 ? (
         <EmptyState
           emoji="🧾"
@@ -99,6 +108,7 @@ export default function BillsClient({ initialBills }: Props) {
         onOpenChange={setSheetOpen}
         onSaved={handleSaved}
         editing={editingBill}
+        prefill={prefill}
       />
     </>
   )

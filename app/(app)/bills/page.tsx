@@ -5,13 +5,16 @@ import Link from 'next/link'
 import PageHeader from '@/components/layout/PageHeader'
 import BillsClient from '@/components/bills/BillsClient'
 import { Icon, IconTile } from '@/components/ui/icon'
+import { selectAll } from '@/lib/utils/select-all'
+import { todayMY } from '@/lib/utils/date'
+import { findRecurring, type PaidRow } from '@/lib/utils/recurring'
 
 export default async function BillsPage() {
   const user = await getCachedUser()
   if (!user) redirect('/login')
   const supabase = await createClient()
 
-  const [{ data: bills }, { data: loans }] = await Promise.all([
+  const [{ data: bills }, { data: loans }, { data: reminders }, paid] = await Promise.all([
     supabase
       .from('monthly_bills')
       .select('*')
@@ -25,7 +28,15 @@ export default async function BillsPage() {
       .eq('is_active', true)
       .gt('outstanding_balance', 0)
       .order('monthly_payment', { ascending: false }),
+    supabase.from('reminders').select('title').eq('user_id', user.id).eq('status', 'active'),
+    selectAll<PaidRow>((from, to) => supabase
+      .from('transactions')
+      .select('merchant_name, description, amount, transaction_date, expense_category, account_name')
+      .eq('user_id', user.id).eq('type', 'expense').eq('currency', 'MYR')
+      .gte('transaction_date', todayMY(-270))   // long enough for statements that are a few months behind
+      .order('transaction_date').order('id').range(from, to)),
   ])
+  const recurring = findRecurring(paid, [...(bills ?? []).map(b => b.name), ...(loans ?? []).map(l => l.name), ...(reminders ?? []).map(r => r.title)]).slice(0, 5)
 
   const LOAN_EMOJI: Record<string, string> = {
     home_loan: '🏠', car_loan: '🚗', personal_loan: '💼',
@@ -63,7 +74,7 @@ export default async function BillsPage() {
         </div>
 
         {/* Bills section */}
-        <BillsClient initialBills={bills ?? []} />
+        <BillsClient initialBills={bills ?? []} recurring={recurring} />
 
         {/* Loan repayments — read-only view */}
         {(loans ?? []).length > 0 && (

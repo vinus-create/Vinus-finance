@@ -15,6 +15,7 @@ import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { ExpenseCategory, IncomeCategory, TransactionType, LedgerType } from '@/lib/types/app.types'
 import type { Account } from '@/lib/types/app.types'
 import { IconTile, ic } from '@/components/ui/icon'
+import ReceiptField from '@/components/receipts/ReceiptField'
 
 interface Txn {
   id: string
@@ -293,6 +294,8 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
               ))}
             </div>
           </div>
+
+          {type !== 'transfer' && <ReceiptField txnId={txn.id} />}
 
           {error && <p className="text-xs text-red-500">{error}</p>}
 

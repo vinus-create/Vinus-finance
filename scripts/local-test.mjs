@@ -148,7 +148,8 @@ async function rest(req, path, p, body) {
   })
 }
 
-const telegramLog = []
+const telegramLog = [], files = new Map()
+const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64')
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const exp = Math.floor(Date.now() / 1000) + 7 * 86400
 const user = { id: USER.id, email: USER.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: { full_name: 'Tan Ah Kow' }, created_at: new Date().toISOString() }
@@ -157,7 +158,7 @@ const TOKEN = `local.${b64({ sub: USER.id, exp, role: 'authenticated' })}.x`
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), chunks = []
   for await (const c of req) chunks.push(c)
-  const raw = Buffer.concat(chunks).toString(), body = raw ? JSON.parse(raw) : null
+  const bytes = Buffer.concat(chunks), raw = bytes.toString(), body = raw && !url.pathname.startsWith('/storage/v1/object/receipts/') ? JSON.parse(raw) : null
   const send = (status, text = '', extra = {}) => res.writeHead(status, {
     'Content-Type': 'application/json', 'Access-Control-Allow-Origin': `http://localhost:${APP_PORT}`,
     'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] ?? '*', 'Access-Control-Allow-Methods': '*',
@@ -166,7 +167,20 @@ http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(200)
     // stand-in for the Telegram Bot API: remembers what the bot said, GET /telegram-log shows it
     if (url.pathname === '/telegram-log') return send(200, JSON.stringify(telegramLog))
-    if (url.pathname.startsWith('/botlocal/')) { telegramLog.push({ method: url.pathname.slice(10), ...body }); return send(200, '{"ok":true,"result":{"message_id":1}}') }
+    if (url.pathname.startsWith('/botlocal/')) { telegramLog.push({ method: url.pathname.slice(10), ...body }); return send(200, '{"ok":true,"result":{"message_id":1,"file_path":"photo.jpg"}}') }
+    if (url.pathname.startsWith('/file/botlocal/')) return res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(JPEG)
+    // stand-in for Supabase Storage, bucket "receipts" (the access rules are tested in supabase/tests)
+    if (url.pathname.startsWith('/storage/v1/')) {
+      const path = decodeURIComponent(url.pathname.slice('/storage/v1/object/'.length))
+      if (req.method === 'DELETE') { for (const p of body.prefixes) files.delete(p); return send(200, '[]') }
+      if (path === 'sign/receipts') return send(200, JSON.stringify(body.paths.map(p => files.has(p) ? { path: p, signedURL: `/object/sign/receipts/${p}?token=x`, error: null } : { path: p, signedURL: null, error: 'not found' })))
+      if (path.startsWith('sign/receipts/') && req.method === 'POST') return files.has(path.slice(14)) ? send(200, JSON.stringify({ signedURL: `/object/${path}?token=x` })) : send(400, '{"message":"Object not found"}')
+      if (path.startsWith('sign/receipts/')) return res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(files.get(path.slice(14)))
+      const from = bytes.indexOf(Buffer.from([0xff, 0xd8])), to = bytes.lastIndexOf(Buffer.from([0xff, 0xd9]))   // the JPEG inside the form data
+      if (from < 0) return send(400, '{"message":"not a JPEG"}')
+      files.set(path.slice('receipts/'.length), bytes.subarray(from, to + 2))
+      return send(200, JSON.stringify({ Key: path, Id: 'x' }))
+    }
     if (url.pathname === '/auth/v1/user') return (req.headers.authorization ?? '').endsWith(TOKEN) ? send(200, JSON.stringify(user)) : send(401, '{"message":"no session"}')
     if (url.pathname === '/auth/v1/token') {
       const ok = url.searchParams.get('grant_type') === 'refresh_token' || (body.email === USER.email && body.password === USER.password)

@@ -15,17 +15,21 @@ import { cn } from '@/lib/utils'
 import { todayMY } from '@/lib/utils/date'
 import { ic } from '@/components/ui/icon'
 import { toast } from 'sonner'
+import { payments } from '@/lib/utils/receivable'
+import RepaySheet, { AccountChips, type ChipAccount } from './RepaySheet'
 
 interface Props {
   unpaid: Receivable[]
   paid: Receivable[]
+  accounts: ChipAccount[]
 }
 
-export default function ReceivablesClient({ unpaid, paid }: Props) {
+export default function ReceivablesClient({ unpaid, paid, accounts }: Props) {
   const { t } = useLang()
   const router = useRouter()
   const [addOpen, setAddOpen] = useState(false)
   useFabAction(() => setAddOpen(true))
+  const [paying, setPaying] = useState<Receivable | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,9 +38,10 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
   const [dueDate, setDueDate] = useState('')
+  const [fromAccount, setFromAccount] = useState('')
 
   function resetForm() {
-    setDebtorName(''); setAmount(''); setDescription(''); setDueDate(''); setError(null)
+    setDebtorName(''); setAmount(''); setDescription(''); setDueDate(''); setFromAccount(''); setError(null)
   }
 
   async function handleAdd() {
@@ -55,21 +60,18 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
         is_paid: false,
       })
       if (e) throw new Error(e.message)
+      // Lending is not spending: the money leaves the account as a transfer
+      if (fromAccount) {
+        const { error: txnErr } = await supabase.from('transactions').insert({
+          user_id: user.id, type: 'transfer', amount: parseFloat(amount), currency: 'MYR', account_name: fromAccount, to_account_name: null,
+          transaction_date: todayMY(), merchant_name: debtorName.trim(), description: `借给 ${debtorName.trim()}`, ledger: 'personal',
+        })
+        if (txnErr) toast.error(`借出已记录，但没有从 ${fromAccount} 扣款`)
+      }
       setAddOpen(false); resetForm(); router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : t.err_unknown)
     } finally { setSaving(false) }
-  }
-
-  async function handleMarkPaid(id: string) {
-    const supabase = createClient()
-    const { error: e } = await supabase.from('receivables').update({
-      is_paid: true,
-      paid_date: todayMY(),
-      updated_at: new Date().toISOString(),
-    }).eq('id', id)
-    if (e) toast.error(e.message)
-    router.refresh()
   }
 
   async function handleDelete(id: string) {
@@ -80,12 +82,14 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
     router.refresh()
   }
 
-  function ReceivableCard({ item }: { item: Receivable }) {
+  function renderItem(item: Receivable) {
     const today = todayMY()
     const isOverdue = !item.is_paid && item.due_date && item.due_date < today
 
+    const parts = payments(item.notes)
+
     return (
-      <div className="p-4 rounded-2xl bg-card border border-border space-y-2">
+      <div key={item.id} className="p-4 rounded-2xl bg-card border border-border space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             <p className="font-semibold text-sm">{item.debtor_name}</p>
@@ -98,6 +102,9 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
             {item.is_paid && item.paid_date && (
               <p className="text-xs text-emerald-600">{t.receivable_paid_on} {item.paid_date}</p>
             )}
+            {!item.is_paid && parts.length > 0 && (
+              <p className="text-xs text-emerald-600">已收回 RM {parts.reduce((s, p) => s + p.amount, 0).toFixed(2)}（{parts.length} 次）</p>
+            )}
           </div>
           <div className="text-right shrink-0">
             <p className="font-bold text-amber-600">RM {item.amount.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</p>
@@ -105,9 +112,9 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
           </div>
         </div>
         {!item.is_paid && (
-          <Button size="sm" variant="outline" onClick={() => handleMarkPaid(item.id)}
-            className="w-full h-8 text-xs border-emerald-300 text-emerald-600 hover:bg-emerald-50">
-            {t.receivable_mark_paid}
+          <Button size="sm" variant="outline" onClick={() => setPaying(item)}
+            className="w-full h-10 text-xs border-emerald-300 text-emerald-600 hover:bg-emerald-50">
+            收到还款
           </Button>
         )}
       </div>
@@ -125,24 +132,26 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
         <TabsContent value="unpaid" className="space-y-3">
           {unpaid.length === 0
             ? <EmptyState emoji="🤝" title={t.receivables_empty} body={t.receivables_empty_hint} />
-            : unpaid.map(r => <ReceivableCard key={r.id} item={r} />)
+            : unpaid.map(renderItem)
           }
         </TabsContent>
 
         <TabsContent value="paid" className="space-y-3">
           {paid.length === 0
             ? <EmptyState emoji="✅" title={t.receivables_paid_empty} body="" />
-            : paid.map(r => <ReceivableCard key={r.id} item={r} />)
+            : paid.map(renderItem)
           }
         </TabsContent>
       </Tabs>
 
 
+      {paying && <RepaySheet key={paying.id} item={paying} accounts={accounts} onClose={() => setPaying(null)} />}
+
       {/* Add Sheet */}
       <Sheet open={addOpen} onOpenChange={setAddOpen}>
         <SheetContent side="bottom" className="rounded-t-2xl max-h-[85dvh] overflow-y-auto pb-safe">
           <SheetHeader className="mb-4"><SheetTitle>{t.form_add_receivable}</SheetTitle></SheetHeader>
-          <div className="space-y-3 px-1 pb-6">
+          <div className="space-y-3 px-4 pb-6">
             <div>
               <p className="text-xs text-muted-foreground mb-1">{t.form_debtor_name}</p>
               <Input value={debtorName} onChange={e => setDebtorName(e.target.value)} placeholder={t.form_debtor_placeholder} />
@@ -158,6 +167,10 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
             <div>
               <p className="text-xs text-muted-foreground mb-1">{t.form_receivable_due}</p>
               <Input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">从哪个户口借出（现在才借出才选，会扣余额）</p>
+              <AccountChips accounts={accounts} value={fromAccount} onChange={setFromAccount} />
             </div>
             {error && <p className="text-xs text-red-500">{error}</p>}
             <Button onClick={handleAdd} disabled={saving} className="w-full bg-amber-500 hover:bg-amber-600 text-white h-11">

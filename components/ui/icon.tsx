@@ -35,7 +35,7 @@ const MAP: Record<string, [LucideIcon, Tone]> = {
   '🛣': [Route, 'move'], '🚗': [Car, 'move'], '⛽': [Fuel, 'move'], '🅿': [CircleParking, 'move'], '🚇': [Bus, 'move'], '✈': [Plane, 'move'], '🏖': [TreePalm, 'move'], '📍': [MapPin, 'move'],
   // home and bills
   '🏠': [House, 'home'], '🏡': [Armchair, 'home'], '🛋': [Sofa, 'home'], '⚡': [Zap, 'bill'], '💡': [Lightbulb, 'bill'], '💧': [Droplet, 'move'], '📱': [Smartphone, 'home'],
-  '🌐': [Globe, 'home'], '🔒': [Umbrella, 'home'], '☂': [Umbrella, 'home'], '🧾': [FileText, 'bill'], '🛡': [Shield, 'home'], '📺': [Tv, 'fun'],
+  '🌐': [Globe, 'home'], '🔒': [Umbrella, 'home'], '☂': [Umbrella, 'home'], '🧾': [FileText, 'bill'], '🗂': [FolderOpen, 'bill'], '🛡': [Shield, 'home'], '📺': [Tv, 'fun'],
   // shopping
   '🛍': [ShoppingBag, 'shop'], '👗': [Shirt, 'shop'], '👕': [Shirt, 'shop'], '💻': [Laptop, 'shop'], '🎁': [Gift, 'shop'], '🧧': [Gift, 'shop'], '💎': [Gem, 'shop'], '💍': [Gem, 'shop'], '🏷': [Tag, 'plain'],
   // health

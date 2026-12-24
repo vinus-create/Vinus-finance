@@ -5,9 +5,23 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.113'
+export const APP_VERSION = '1.114'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.114',
+    date: '2026-12-24',
+    title: '🏪 生意损益 + 单据夹 + 固定支出 + 欠款入账',
+    changes: [
+      '🏪 新页面「生意损益」：收入 − 进货 = 毛利，再减广告、租金等 = 净利；按月份看，可下载给会计',
+      '🗂️ 新页面「单据夹」：拍的收据会留下来，App 和 Telegram 都可以；报税的支出没有单据会提醒',
+      '📷 旧的交易点开后也能加单据照片',
+      '🔁 每月账单会找出你每个月都在付的钱，按一下就加进账单和提醒',
+      '🤝 「谁欠我钱」可以只还一部分，钱直接进你选的户口，不算收入；借出时也可以从户口扣',
+      '🚗 新增车贷时会提醒：2026 年 6 月 1 日起签的合约不再用固定利率',
+      '🐛 菜单项目太多时，小手机看不到最后几个 → 现在可以滚动',
+    ],
+  },
   {
     version: '1.113',
     date: '2026-12-24',

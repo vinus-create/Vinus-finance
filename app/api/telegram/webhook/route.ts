@@ -9,6 +9,7 @@ import { encodeTxn, decodeTxn } from '@/lib/utils/telegram-callback'
 import { tg, tgDownload, md, type TgButton } from '@/lib/notifications/telegram'
 import { readPaidButton, dailyText, msgLang } from '@/lib/notifications/daily'
 import { advanceDate } from '@/lib/utils/outlook'
+import { storeReceipt, removeReceipts } from '@/lib/utils/receipt'
 
 // Allow function to run up to 60s (Vercel default = 10s, kills slow voice parsing)
 export const maxDuration = 60
@@ -23,8 +24,8 @@ const sendMsg = (chatId: number, text: string) => tg('sendMessage', { chat_id: c
 const editMsg = (chatId: number, msgId: number, text: string) => tg('editMessageText', { chat_id: chatId, message_id: msgId, text, parse_mode: 'Markdown' })
 const answerCallback = (callbackId: string, text: string) => tg('answerCallbackQuery', { callback_query_id: callbackId, text })
 
-async function sendConfirm(chatId: number, text: string, saveData: string): Promise<boolean> {
-  const { ok } = await tg('sendMessage', { chat_id: chatId, text, parse_mode: 'Markdown', reply_markup: { inline_keyboard: [[
+async function sendConfirm(chatId: number, text: string, saveData: string, replyTo?: number): Promise<boolean> {
+  const { ok } = await tg('sendMessage', { chat_id: chatId, text, ...(replyTo && { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } }), parse_mode: 'Markdown', reply_markup: { inline_keyboard: [[
     { text: '✅ Save', callback_data: `save|${saveData}` },
     { text: '❌ Discard', callback_data: 'discard' },
   ]] } })
@@ -107,7 +108,7 @@ export async function POST(request: NextRequest) {
       if (decoded.type === 'expense') row.expense_category = decoded.category || 'other_expense'
       else if (decoded.type === 'income') row.income_category = decoded.category || 'other_income'
 
-      const { error } = await supabase.from('transactions').insert(row)
+      const { data: saved, error } = await supabase.from('transactions').insert(row).select('id').single()
       if (error) {
         await editMsg(chatId, msgId, `❌ Save failed: ${md(error.message)}`)
       } else {
@@ -115,6 +116,11 @@ export async function POST(request: NextRequest) {
         await editMsg(chatId, msgId,
           `💸 *Saved!*\n\n*${md(decoded.name) || 'Transaction'}*\n${sign}RM ${decoded.amount.toFixed(2)}\n📅 ${decoded.date}\n🏦 Cash\n\n_/undo to delete (10 min)_`
         )
+        // the preview is a reply to the photo: keep that photo in the receipts folder
+        const photos = (cbMsg.reply_to_message as { photo?: Array<{ file_id: string }> } | undefined)?.photo
+        const photo = photos?.length ? await tgDownload(photos[photos.length - 1].file_id) : null
+        const problem = photo && await storeReceipt(supabase, profile.id, saved.id, photo)
+        if (problem) console.error('[TG receipt]', problem)
       }
       return NextResponse.json({ ok: true })
     }
@@ -228,7 +234,8 @@ export async function POST(request: NextRequest) {
       const { data: last } = await supabase.from('transactions').select('id, merchant_name, description, amount, type')
         .eq('user_id', userId).eq('notes', SOURCE).gte('created_at', since).order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (last) {
-        await must(supabase.from('transactions').delete().eq('id', last.id))
+        const { data: gone } = await must(supabase.from('transactions').delete().eq('id', last.id).select('receipt_url'))
+        await removeReceipts(supabase, gone)
         const name = md((last.merchant_name as string | null) || (last.description as string | null) || '') || 'transaction'
         await sendMsg(chatId, `✅ Deleted: *${name}* RM${Number(last.amount).toFixed(2)}`)
       } else {
@@ -275,7 +282,7 @@ export async function POST(request: NextRequest) {
         const result = await parseImageTransaction(file.toString('base64'), 'image/jpeg')
         if (result.success && result.transactions.length > 0) {
           const txn = result.transactions[0]
-          const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn))
+          const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn), message.message_id as number)
           if (!sent) {
             // Fallback: save directly if button send failed
             await saveTxn(supabase, userId, txn)

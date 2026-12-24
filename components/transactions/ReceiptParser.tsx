@@ -64,6 +64,7 @@ export default function ReceiptParser({ onParsed }: Props) {
         duplicates: data.duplicates ?? [],
         suspected: data.suspected ?? [],
         candidateAccount: null,
+        receipt: file,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : t.err_unknown)

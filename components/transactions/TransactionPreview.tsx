@@ -23,6 +23,7 @@ import { todayMY } from '@/lib/utils/date'
 import { pickAccount } from '@/lib/utils/account-alias'
 import { onAccount } from '@/lib/utils/statement-rows'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { shrinkPhoto, storeReceipt } from '@/lib/utils/receipt'
 
 interface Props {
   transactions: ParsedTransaction[]
@@ -232,6 +233,22 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
       const data = await res.json()
       if (!data.success) throw new Error(data.error ?? t.preview_error_save)
       if (data.mergedManual) toast.success(`${data.mergedManual} 笔你手记过，已和对账单合并`)
+
+      // Keep the photo with what it paid for. The rows are saved already, so a failure here only says so.
+      const photo = ingestMeta?.receipt
+      if (photo && data.insertedIds?.length) {
+        try {
+          const supabase = createClient()
+          const { data: { user } } = await supabase.auth.getUser()
+          if (!user) throw new Error('未登录')
+          const jpeg = await shrinkPhoto(photo)
+          const problems = await Promise.all((data.insertedIds as string[]).map(id => storeReceipt(supabase, user.id, id, jpeg)))
+          const problem = problems.find(Boolean)
+          if (problem) throw new Error(problem)
+        } catch (e) {
+          toast.error(`交易已保存，但照片没有存进单据夹：${e instanceof Error ? e.message : ''}`)
+        }
+      }
 
       // Remember hand-picked categories so the next import auto-applies them.
       // Fire-and-forget: a failed memory write must never block the save.

@@ -13,11 +13,10 @@ export default async function ReceivablesPage() {
 
   const { t } = await getServerTranslations()
 
-  const { data } = await supabase
-    .from('receivables')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
+  const [{ data }, { data: accounts }] = await Promise.all([
+    supabase.from('receivables').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+    supabase.from('accounts').select('name, account_type').eq('user_id', user.id).eq('is_active', true).in('account_type', ['bank', 'ewallet', 'cash']).order('created_at'),
+  ])
 
   const all = (data ?? []) as Receivable[]
   const unpaid = all.filter(r => !r.is_paid)
@@ -38,7 +37,7 @@ export default async function ReceivablesPage() {
         </div>
       )}
 
-      <ReceivablesClient unpaid={unpaid} paid={paid} />
+      <ReceivablesClient unpaid={unpaid} paid={paid} accounts={accounts ?? []} />
     </div>
   )
 }

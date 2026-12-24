@@ -44,9 +44,11 @@ interface Props {
   onOpenChange: (open: boolean) => void
   onSaved: () => void
   editing?: MonthlyBill | null
+  /** values to start a new bill with, from a payment the app has seen before */
+  prefill?: { name: string; amount: number; day: number; category: string | null; emoji: string } | null
 }
 
-export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: Props) {
+export default function AddBillSheet({ open, onOpenChange, onSaved, editing, prefill }: Props) {
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [dueDay, setDueDay] = useState('1')
@@ -81,12 +83,12 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: P
         setAutoDeductAccount(editing.auto_deduct_account ?? '')
         setNotes(editing.notes ?? '')
       } else {
-        setName(''); setAmount(''); setDueDay('1'); setEmoji('💡')
+        setName(prefill?.name ?? ''); setAmount(prefill?.amount.toFixed(2) ?? ''); setDueDay(String(prefill?.day ?? 1)); setEmoji(prefill?.emoji ?? '💡')
         setFrequencyMonths(1)
-        setCategory('electricity_tnb'); setAutoRemind(false); setAutoDeductAccount(''); setNotes('')
+        setCategory(prefill ? prefill.category ?? 'other_expense' : 'electricity_tnb'); setAutoRemind(!!prefill); setAutoDeductAccount(''); setNotes('')
       }
     }
-  }, [open, editing, loadAccounts])
+  }, [open, editing, prefill, loadAccounts])
 
   function selectPreset(p: typeof BILL_PRESETS[0]) {
     setEmoji(p.emoji)

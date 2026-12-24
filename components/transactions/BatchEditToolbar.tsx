@@ -10,6 +10,7 @@ import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { useBatchEdit } from '@/lib/contexts/BatchEditContext'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { removeReceipts } from '@/lib/utils/receipt'
 
 export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
   const { active, selected, toggleActive } = useBatchEdit()
@@ -56,12 +57,14 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('transactions')
         .delete()
         .eq('user_id', user.id)
         .in('id', [...selected])
+        .select('receipt_url')
       if (error) { toast.error('删除失败'); return }
+      void removeReceipts(supabase, data)
       toast.success(`已删除 ${count} 笔`)
       toggleActive()
       router.refresh()
