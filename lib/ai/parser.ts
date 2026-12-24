@@ -59,6 +59,7 @@ export interface StatementAccountInfo {
   account_number: string        // full account number as printed
   account_holder: string
   account_type: 'bank' | 'ewallet' | 'credit_card'
+  opening_balance: number | null
   closing_balance: number | null
   statement_period_start: string | null
   statement_period_end: string | null
@@ -207,6 +208,7 @@ function parseBankStatementJSON(text: string): {
       account_holder:  typeof ai.account_holder === 'string'  ? ai.account_holder.trim()  : '',
       account_type:    ai.account_type === 'ewallet' ? 'ewallet'
                      : ai.account_type === 'credit_card' ? 'credit_card' : 'bank',
+      opening_balance: typeof ai.opening_balance === 'number' ? ai.opening_balance        : null,
       closing_balance: typeof ai.closing_balance === 'number' ? ai.closing_balance        : null,
       statement_period_start: isoDate(ai.statement_period_start),
       statement_period_end:   isoDate(ai.statement_period_end),
@@ -347,6 +349,7 @@ export async function parsePDFTransaction(base64Data: string): Promise<ParseResu
       allTransactions.push(...part.transactions)
       // account_info comes from the chunk containing the statement header (usually #1)
       if (!accountInfo?.bank_name && part.accountInfo?.bank_name) accountInfo = part.accountInfo
+      if (accountInfo) accountInfo.opening_balance ??= part.accountInfo?.opening_balance ?? null
       // closing balance is printed at the END of the statement — prefer later chunks
       if (accountInfo && part.accountInfo?.closing_balance !== null && part.accountInfo?.closing_balance !== undefined) {
         accountInfo.closing_balance = part.accountInfo.closing_balance

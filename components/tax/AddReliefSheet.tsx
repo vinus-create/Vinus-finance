@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 import { RELIEF_META } from '@/lib/utils/tax-calc'
 import { RELIEF_GROUPS, getReliefI18n } from '@/lib/utils/tax-relief-i18n'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { Icon, ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -120,7 +121,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium leading-tight">{i18n.label}</span>
+                            <span className="font-medium leading-tight">{ic(i18n.label)}</span>
                             {cap != null && (
                               <span className="text-xs text-muted-foreground shrink-0">
                                 {isFull ? t.form_cap_full : `${t.form_max} RM ${cap.toLocaleString()}`}
@@ -147,7 +148,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
                 {/* Official details panel */}
                 <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2">
                   <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    📋 {selectedI18n.label}
+                    <Icon e="📋" /> {ic(selectedI18n.label)}
                   </p>
                   <ul className="space-y-1">
                     {selectedI18n.details.map((point, i) => (
@@ -189,7 +190,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
             onClick={handleSave}
             disabled={saving || !category}
           >
-            {saving ? t.preview_saving : t.form_save_relief}
+            {ic(saving ? t.preview_saving : t.form_save_relief)}
           </Button>
         </div>
       </SheetContent>

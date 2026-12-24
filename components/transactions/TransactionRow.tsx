@@ -11,6 +11,7 @@ import DeleteTransactionButton from './DeleteTransactionButton'
 import EditTransactionSheet from './EditTransactionSheet'
 import type { ExpenseCategory, IncomeCategory, TransactionType, LedgerType } from '@/lib/types/app.types'
 import type { LangCode } from '@/lib/i18n'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Txn {
   id: string
@@ -88,19 +89,19 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount }: Pro
             {isSelected && '✓'}
           </span>
         )}
-        <span className="text-xl shrink-0">{icon}</span>
+        <IconTile e={icon} className="size-9 text-base" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
             <p className="text-sm font-medium truncate">{name}</p>
             {localTxn.ledger === 'business' && (
               <span className="shrink-0 text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-semibold">
-                🏪
+                <Icon e="🏪" />
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
             {label && name !== label && (
-              <p className="text-xs text-muted-foreground truncate">{label}</p>
+              <p className="text-xs text-muted-foreground truncate">{ic(label)}</p>
             )}
             {(showDate || localTxn.transaction_time) && (
               <p className="text-xs text-muted-foreground shrink-0">

@@ -436,7 +436,7 @@ export const en: Translations = {
   digest_last_week: 'Last 7 days',
   digest_empty: 'No digest yet',
   digest_empty_hint: 'Tap the button above to get your personalised AI spending analysis.',
-  digest_share_btn: 'Share 😂',
+  digest_share_btn: 'Share',
   // ── Investment Sync ───────────────────────────
   qa_investment: 'Investment',
   parser_investment_hint: 'Upload Moomoo, AHAM, or EPF i-Account PDF statement',

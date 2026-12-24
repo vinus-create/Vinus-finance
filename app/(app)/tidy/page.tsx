@@ -33,7 +33,7 @@ export default async function TidyPage() {
 
   return (
     <div>
-      <PageHeader title="🧹 一分钟整理" showBack />
+      <PageHeader title="一分钟整理" showBack />
       <TidyClient rows={rows} ownNames={ownNames} />
     </div>
   )

@@ -17,6 +17,8 @@ export interface IngestMeta {
   duplicates: ParsedTransaction[]   // certain duplicates — auto-skipped
   suspected: ParsedTransaction[]    // fuzzy duplicates — user-overridable
   candidateAccount: CandidateAccount | null
+  /** opening + rows − closing; null when the statement does not print both */
+  reconcile?: { opening: number; closing: number; diff: number } | null
   suggestedLedger?: 'personal' | 'business' | null   // where this account's past rows went
 }
 

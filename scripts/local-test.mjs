@@ -69,13 +69,20 @@ await put('custom_categories', [{ slug: 'custom_cat_food', label: '猫粮', icon
 await put('accounts', [
   { name: 'Bank A', account_type: 'bank', balance: 3100, institution: 'Bank A' }, { name: 'E-Wallet', account_type: 'ewallet', balance: 640 },
   { name: 'Shop Bank (AH KOW TRADING)', account_type: 'bank', balance: 15200, institution: 'Shop Bank' }, { name: 'Unit Trust', account_type: 'investment', balance: 8800 },
-  { name: 'Card One', account_type: 'credit_card', balance: -2210.4, due_day: 26 }, { name: 'Cash', account_type: 'cash', balance: 0 }])
+  { name: 'Card One', account_type: 'credit_card', balance: -2210.4, due_day: 26 }, { name: 'Cash', account_type: 'cash', balance: 0 },
+  { name: 'Maybank Savings', account_type: 'bank', balance: 520 }, { name: 'KWSP EPF', account_type: 'investment', balance: 42000, include_in_net_worth: false }])
 await db.exec(`UPDATE accounts SET last_statement_date = ${q(day(-90))}, updated_at = ${q(day(-90))}`)
 await put('reminders', [
   { title: 'TNB', amount: 130, due_date: day(-10), frequency: 'monthly' }, { title: 'Card One 信用卡还款', amount: 719, due_date: day(2), frequency: 'monthly' },
   { title: '车贷', amount: 1038, due_date: day(5), frequency: 'monthly' }, { title: '房贷', amount: 1618, due_date: day(11), frequency: 'monthly' },
   { title: 'Phone', amount: 50, due_date: day(-1), frequency: 'monthly' }, { title: 'Road tax', amount: 90, due_date: day(20), frequency: 'once' }])
 await put('monthly_bills', [{ name: 'TNB', amount: 130, due_day: 14 }, { name: 'Water (every 3 months)', amount: 90, due_day: 3, frequency_months: 3 }])
+await put('loans', [
+  { name: '房贷', lender_name: 'Maybank', loan_type: 'home_loan', principal_amount: 400000, outstanding_balance: 354000, interest_rate: 4.05, monthly_payment: 1618, tenure_months: 420, remaining_months: 400, start_date: day(-600), next_payment_date: day(-140), interest_method: 'reducing_balance' },
+  { name: '车贷', lender_name: 'Public Bank', loan_type: 'car_loan', principal_amount: 90000, outstanding_balance: 84000, interest_rate: 2.3, monthly_payment: 1038, tenure_months: 108, remaining_months: 98, start_date: day(-300), next_payment_date: day(5), interest_method: 'flat_rate' }])
+await put('stock_holdings', [
+  { ticker: '1155.KL', company_name: 'Bank shares', asset_type: 'stock', shares: 1000, avg_cost_price: 9.5, currency: 'MYR' }, { ticker: 'BTC-USD', company_name: 'Bitcoin', asset_type: 'crypto', shares: 0.01, avg_cost_price: 60000, currency: 'USD' }])
+await put('savings_goals', [{ name: '旅行', emoji: '✈️', color: '#10b981', target_amount: 5000, current_amount: 1800 }])
 await put('budgets', [{ period_year: Number(day(-93).slice(0, 4)), period_month: Number(day(-93).slice(5, 7)), expense_category: 'restaurant', budget_amount: 500 }])
 
 // ── REST: query string → SQL ──

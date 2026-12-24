@@ -10,9 +10,11 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/constants/categorie
 import { getCategoryLabel } from '@/lib/utils/category-i18n'
 import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
 import { cn } from '@/lib/utils'
+import { AccountDot } from '@/components/accounts/AccountTile'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { ExpenseCategory, IncomeCategory, TransactionType, LedgerType } from '@/lib/types/app.types'
 import type { Account } from '@/lib/types/app.types'
+import { IconTile, ic } from '@/components/ui/icon'
 
 interface Txn {
   id: string
@@ -34,11 +36,6 @@ interface Props {
   open: boolean
   onClose: () => void
   onSaved: () => void
-}
-
-function accountEmoji(type: Account['account_type']): string {
-  const map: Record<string, string> = { bank: '🏦', ewallet: '💳', investment: '📈', cash: '💵', credit_card: '💳', other: '🏧' }
-  return map[type] ?? '🏦'
 }
 
 export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Props) {
@@ -179,7 +176,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                   type === tp ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-muted'
                 }`}
               >
-                {tp === 'expense' ? t.preview_type_expense : tp === 'income' ? t.preview_type_income : t.preview_type_transfer}
+                {ic(tp === 'expense' ? t.preview_type_expense : tp === 'income' ? t.preview_type_income : t.preview_type_transfer)}
               </button>
             ))}
           </div>
@@ -198,7 +195,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                       : 'bg-background text-muted-foreground hover:bg-muted'
                   }`}
                 >
-                  {l === 'personal' ? `👤 ${t.ledger_personal}` : `🏪 ${t.ledger_business}`}
+                  {ic(l === 'personal' ? `👤 ${t.ledger_personal}` : `🏪 ${t.ledger_business}`)}
                 </button>
               ))}
             </div>
@@ -246,7 +243,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                 onClick={() => setShowCatPicker(!showCatPicker)}
                 className="flex items-center gap-2 w-full px-3 py-2 rounded-lg border border-border bg-background text-sm hover:bg-muted transition-colors"
               >
-                <span className="text-lg">{currentCatMeta?.icon ?? '📌'}</span>
+                <span className="text-lg">{ic(currentCatMeta?.icon ?? '📌')}</span>
                 <span className="flex-1 text-left">{currentCatMeta?.label ?? t.edit_txn_category_placeholder}</span>
                 <span className="text-muted-foreground text-xs">{showCatPicker ? '▲' : '▼'}</span>
               </button>
@@ -267,8 +264,8 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                           : 'bg-background hover:bg-muted'
                       )}
                     >
-                      <span className="text-xl">{opt.icon}</span>
-                      <span className="leading-tight text-center line-clamp-2">{opt.label}</span>
+                      <IconTile e={opt.icon} className="size-9 text-base" />
+                      <span className="leading-tight text-center line-clamp-2">{ic(opt.label)}</span>
                     </button>
                   ))}
                 </div>
@@ -290,7 +287,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                       : 'border-border hover:bg-muted'
                   }`}
                 >
-                  <span>{accountEmoji(acct.account_type)}</span>
+                  <AccountDot name={acct.name} type={acct.account_type} />
                   <span>{acct.name}</span>
                 </button>
               ))}
@@ -307,7 +304,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
               onClick={handleSave}
               disabled={saving || amount <= 0}
             >
-              {saving ? t.edit_txn_saving : `💾 ${t.save}`}
+              {ic(saving ? t.edit_txn_saving : `💾 ${t.save}`)}
             </Button>
           </div>
         </div>

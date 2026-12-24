@@ -2,15 +2,17 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import PageHeader from '@/components/layout/PageHeader'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
-import { calcEpfSocso } from '@/lib/utils/epf-socso'
-import { calcPcb } from '@/lib/utils/pcb'
+import { calcEpfSocso, calcLindung24 } from '@/lib/utils/epf-socso'
+import { calcPcb } from '@/lib/utils/tax-calc'
 import type { Account } from '@/lib/types/app.types'
 import { cn } from '@/lib/utils'
 import { todayMY } from '@/lib/utils/date'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 // ── Toggle helper ─────────────────────────────────────────────
 function Toggle({ active, onClick, disabled }: { active: boolean; onClick: () => void; disabled?: boolean }) {
@@ -36,6 +38,7 @@ export default function PayslipPage() {
   const [recEpf, setRecEpf] = useState(true)
   const [recSocso, setRecSocso] = useState(true)
   const [recEis, setRecEis] = useState(true)
+  const [lindung, setLindung] = useState(true)
   const [recPcb, setRecPcb] = useState(false)
   const [addToKwsp, setAddToKwsp] = useState(true)
 
@@ -62,9 +65,11 @@ export default function PayslipPage() {
   }, [])
 
   const gross = parseFloat(grossSalary) || 0
-  const epf = calcEpfSocso(gross)
-  const pcb = calcPcb(gross, isMarried)
-  const netTakehome = gross - epf.epfEmployee - epf.socsoEmployee - epf.eisEmployee - pcb.monthlyPcb
+  const epf = calcEpfSocso(gross, lindung)
+  const pcb = calcPcb(gross, epf.epfEmployee, isMarried)
+  const netTakehome = epf.netTakehome - pcb.monthlyPcb
+  // EPF is the owner's own savings: with an EPF account it is moved there, not spent
+  const epfAccount = accounts.find(a => /\b(epf|kwsp)\b/i.test(a.name))?.name ?? null
 
   async function handleRecord() {
     if (!gross || gross <= 0) { setError('请输入月薪金额'); return }
@@ -78,76 +83,38 @@ export default function PayslipPage() {
 
       const desc = employer.trim() || '月薪'
 
-      // 1. Record salary income
-      if (recSalary) {
-        await supabase.from('transactions').insert({
-          user_id: user.id, type: 'income', amount: gross,
-          currency: 'MYR', income_category: 'salary',
-          merchant_name: desc, description: `月薪 - ${desc}`,
-          account_name: accountName, transaction_date: txDate,
-          ledger: 'personal', is_tax_deductible: false,
-        })
-        // Balance handled by DB trigger trg_update_account_balance
-      }
+      const base = { user_id: user.id, currency: 'MYR', account_name: accountName, transaction_date: txDate, ledger: 'personal', is_tax_deductible: false,
+        expense_category: null as string | null, income_category: null as string | null, to_account_name: null as string | null }
+      const spend = (amount: number, expense_category: string, merchant_name: string, note: string) =>
+        ({ ...base, type: 'expense', amount, expense_category, merchant_name, description: `${note} - ${desc}` })
+      const rows = [
+        recSalary && { ...base, type: 'income', amount: gross, income_category: 'salary', merchant_name: desc, description: `月薪 - ${desc}` },
+        recEpf && (epfAccount
+          ? { ...base, type: 'transfer', amount: epf.epfEmployee, to_account_name: epfAccount, merchant_name: 'KWSP/EPF', description: `EPF 雇员 11% - ${desc}` }
+          : spend(epf.epfEmployee, 'epf_kwsp', 'KWSP/EPF', 'EPF 雇员 11%')),
+        recSocso && spend(epf.socsoEmployee, 'socso_perkeso', 'PERKESO/SOCSO', 'SOCSO 0.5%'),
+        recSocso && lindung && spend(epf.lindung24, 'socso_perkeso', 'PERKESO/LINDUNG 24 Jam', 'LINDUNG 24 Jam 0.75%'),
+        recEis && spend(epf.eisEmployee, 'socso_perkeso', 'EIS/PERKESO', 'EIS 0.2%'),
+        recPcb && pcb.monthlyPcb > 0 && spend(pcb.monthlyPcb, 'income_tax', 'LHDN/PCB', 'PCB 月扣税'),
+      ].filter(r => r !== false)
+      if (rows.length === 0) throw new Error('请至少选一项')
+      // One insert: either the whole payslip is saved or none of it. The DB trigger moves the balances.
+      const { error: insErr } = await supabase.from('transactions').insert(rows)
+      if (insErr) throw new Error(insErr.message)
 
-      // 2. EPF deduction
-      if (recEpf) {
-        await supabase.from('transactions').insert({
-          user_id: user.id, type: 'expense', amount: epf.epfEmployee,
-          currency: 'MYR', expense_category: 'epf_kwsp',
-          merchant_name: 'KWSP/EPF', description: `EPF 雇员 11% - ${desc}`,
-          account_name: accountName, transaction_date: txDate,
-          ledger: 'personal', is_tax_deductible: false,
-        })
-      }
-
-      // 3. Add EPF to KWSP-EPF holding
-      if (addToKwsp) {
+      // Without an EPF account the total is still tracked as a holding
+      if (addToKwsp && !epfAccount) {
         const { data: existing } = await supabase.from('stock_holdings').select('id, shares').eq('user_id', user.id).eq('ticker', 'KWSP-EPF').maybeSingle()
-        if (existing) {
-          await supabase.from('stock_holdings').update({ shares: existing.shares + epf.epfEmployee, updated_at: new Date().toISOString() }).eq('id', existing.id)
-        } else {
-          await supabase.from('stock_holdings').insert({
+        const { error: epfErr } = existing
+          ? await supabase.from('stock_holdings').update({ shares: Number(existing.shares) + epf.epfEmployee, updated_at: new Date().toISOString() }).eq('id', existing.id)
+          : await supabase.from('stock_holdings').insert({
             user_id: user.id, ticker: 'KWSP-EPF',
             company_name: 'Kumpulan Wang Simpanan Pekerja (EPF)',
             asset_type: 'mutual_fund', shares: epf.epfEmployee,
             avg_cost_price: 1.00, currency: 'MYR',
             notes: 'Auto-tracked EPF contributions', is_active: true,
           })
-        }
-      }
-
-      // 4. SOCSO
-      if (recSocso) {
-        await supabase.from('transactions').insert({
-          user_id: user.id, type: 'expense', amount: epf.socsoEmployee,
-          currency: 'MYR', expense_category: 'socso_perkeso',
-          merchant_name: 'PERKESO/SOCSO', description: `SOCSO 0.5% - ${desc}`,
-          account_name: accountName, transaction_date: txDate,
-          ledger: 'personal', is_tax_deductible: false,
-        })
-      }
-
-      // 5. EIS
-      if (recEis) {
-        await supabase.from('transactions').insert({
-          user_id: user.id, type: 'expense', amount: epf.eisEmployee,
-          currency: 'MYR', expense_category: 'socso_perkeso',
-          merchant_name: 'EIS/PERKESO', description: `EIS 0.2% - ${desc}`,
-          account_name: accountName, transaction_date: txDate,
-          ledger: 'personal', is_tax_deductible: false,
-        })
-      }
-
-      // 6. PCB
-      if (recPcb && pcb.monthlyPcb > 0) {
-        await supabase.from('transactions').insert({
-          user_id: user.id, type: 'expense', amount: pcb.monthlyPcb,
-          currency: 'MYR', expense_category: 'income_tax',
-          merchant_name: 'LHDN/PCB', description: `PCB 月扣税 - ${desc}`,
-          account_name: accountName, transaction_date: txDate,
-          ledger: 'personal', is_tax_deductible: false,
-        })
+        if (epfErr) toast.error('工资已记录，但 EPF 持仓没有更新')
       }
 
       setSuccess(true)
@@ -163,7 +130,7 @@ export default function PayslipPage() {
       <div>
         <PageHeader title="月薪管理" showBack />
         <div className="px-4 py-16 text-center space-y-4">
-          <p className="text-6xl">🎉</p>
+          <p className=""><IconTile e="🎉" className="size-20 rounded-3xl text-4xl" /></p>
           <p className="text-xl font-bold">工资记录完成！</p>
           <p className="text-sm text-muted-foreground">所有选定的收支已成功写入账本</p>
           <div className="grid grid-cols-2 gap-3 mt-6">
@@ -208,7 +175,7 @@ export default function PayslipPage() {
                 <button key={String(opt.v)} onClick={() => setIsMarried(opt.v)}
                   className={cn('px-4 py-2 rounded-xl border text-sm font-medium transition-colors',
                     isMarried === opt.v ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-muted text-muted-foreground')}>
-                  {opt.label}
+                  {ic(opt.label)}
                 </button>
               ))}
             </div>
@@ -231,7 +198,7 @@ export default function PayslipPage() {
         {/* ── Breakdown (only when salary entered) ── */}
         {gross > 0 && (
           <div className="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 space-y-3">
-            <p className="text-xs font-semibold text-blue-700 dark:text-blue-400">🏦 薪资明细</p>
+            <p className="text-xs font-semibold text-blue-700 dark:text-blue-400"><Icon e="🏦" /> 薪资明细</p>
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
               {/* Left column */}
@@ -248,6 +215,12 @@ export default function PayslipPage() {
                   <span className="text-muted-foreground">SOCSO (0.5%)</span>
                   <span className="font-medium text-blue-600">−RM {epf.socsoEmployee.toFixed(2)}</span>
                 </div>
+                {lindung && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">LINDUNG 24 (0.75%)</span>
+                    <span className="font-medium text-blue-600">−RM {epf.lindung24.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">EIS (0.2%)</span>
                   <span className="font-medium text-blue-600">−RM {epf.eisEmployee.toFixed(2)}</span>
@@ -266,7 +239,7 @@ export default function PayslipPage() {
               {/* Right column */}
               <div className="space-y-1.5 text-[10px] text-muted-foreground">
                 <div className="flex justify-between">
-                  <span>雇主 EPF (13%)</span>
+                  <span>雇主 EPF ({gross <= 5000 ? 13 : 12}%)</span>
                   <span>+RM {epf.epfEmployer.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
@@ -287,15 +260,18 @@ export default function PayslipPage() {
               <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wide">选择要记录的项目</p>
               {[
                 { label: '💰 记录工资收入', sub: `+RM ${gross.toFixed(2)} → ${accountName || '户口'}`, active: recSalary, toggle: () => setRecSalary(v => !v) },
-                { label: '📈 EPF 记入投资组合', sub: `RM ${epf.epfEmployee.toFixed(2)} → KWSP-EPF 持仓`, active: addToKwsp, toggle: () => setAddToKwsp(v => !v) },
-                { label: '🏦 EPF 记为支出', sub: `−RM ${epf.epfEmployee.toFixed(2)} 从 ${accountName || '户口'}`, active: recEpf, toggle: () => setRecEpf(v => !v) },
+                epfAccount
+                  ? { label: '🏦 EPF 存进公积金户口', sub: `RM ${epf.epfEmployee.toFixed(2)} → ${epfAccount}（自己的储蓄，不算支出）`, active: recEpf, toggle: () => setRecEpf(v => !v) }
+                  : { label: '🏦 EPF 记为支出', sub: `−RM ${epf.epfEmployee.toFixed(2)} 从 ${accountName || '户口'}`, active: recEpf, toggle: () => setRecEpf(v => !v) },
+                ...(epfAccount ? [] : [{ label: '📈 EPF 记入投资组合', sub: `RM ${epf.epfEmployee.toFixed(2)} → KWSP-EPF 持仓`, active: addToKwsp, toggle: () => setAddToKwsp(v => !v) }]),
                 { label: '🛡️ SOCSO 记为支出', sub: `−RM ${epf.socsoEmployee.toFixed(2)}`, active: recSocso, toggle: () => setRecSocso(v => !v) },
+                { label: '🕐 有参加 LINDUNG 24 Jam', sub: `−RM ${calcLindung24(gross).toFixed(2)}，本地员工可以选择不参加，看你的薪水单`, active: lindung, toggle: () => setLindung(v => !v) },
                 { label: '📋 EIS 记为支出', sub: `−RM ${epf.eisEmployee.toFixed(2)}`, active: recEis, toggle: () => setRecEis(v => !v) },
                 { label: '🏛️ PCB 月扣税记为支出', sub: pcb.monthlyPcb > 0 ? `−RM ${pcb.monthlyPcb.toFixed(2)}` : '月薪未达扣税门槛', active: recPcb, toggle: () => setRecPcb(v => !v), disabled: pcb.monthlyPcb === 0 },
-              ].map(item => (
+              ].map((item: { label: string; sub: string; active: boolean; toggle: () => void; disabled?: boolean }) => (
                 <label key={item.label} className={`flex items-center justify-between cursor-pointer ${item.disabled ? 'opacity-40' : ''}`}>
                   <div>
-                    <p className="text-xs font-medium">{item.label}</p>
+                    <p className="text-xs font-medium">{ic(item.label)}</p>
                     <p className="text-[10px] text-muted-foreground">{item.sub}</p>
                   </div>
                   <Toggle active={item.active} onClick={item.toggle} disabled={item.disabled} />
@@ -312,7 +288,7 @@ export default function PayslipPage() {
           disabled={saving || gross <= 0}
           className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold"
         >
-          {saving ? '⏳ 记录中...' : '💾 一键记录本月工资'}
+          {ic(saving ? '⏳ 记录中...' : '💾 一键记录本月工资')}
         </Button>
 
         <p className="text-[11px] text-center text-muted-foreground">

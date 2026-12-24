@@ -10,6 +10,7 @@ import AddReliefSheet from './AddReliefSheet'
 import TaxEstimator from './TaxEstimator'
 import TaxPayments from './TaxPayments'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { ic } from '@/components/ui/icon'
 
 interface Relief {
   category: string
@@ -111,9 +112,9 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, children, t
         <Tabs defaultValue="reliefs">
           <div className="flex items-center justify-between mb-3">
             <TabsList className="grid grid-cols-3 flex-1 mr-2">
-              <TabsTrigger value="reliefs" className="text-xs">{t.tax_reliefs_tab}</TabsTrigger>
+              <TabsTrigger value="reliefs" className="text-xs">{ic(t.tax_reliefs_tab)}</TabsTrigger>
               <TabsTrigger value="payments" className="text-xs">缴税记录</TabsTrigger>
-              <TabsTrigger value="estimator" className="text-xs">{t.tax_estimate_tab}</TabsTrigger>
+              <TabsTrigger value="estimator" className="text-xs">{ic(t.tax_estimate_tab)}</TabsTrigger>
             </TabsList>
             <Button
               size="sm"

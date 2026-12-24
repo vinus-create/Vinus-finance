@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Reminder } from '@/lib/types/app.types'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -218,7 +219,7 @@ export default function AddReminderSheet({ open, onOpenChange, reminder }: Props
                 }`}
               >
                 <span>{form.notify_push ? '✓' : '○'}</span>
-                {t.notify_push_label}
+                {ic(t.notify_push_label)}
               </button>
               <button
                 type="button"
@@ -230,7 +231,7 @@ export default function AddReminderSheet({ open, onOpenChange, reminder }: Props
                 }`}
               >
                 <span>{form.notify_email ? '✓' : '○'}</span>
-                {t.notify_email_label}
+                {ic(t.notify_email_label)}
               </button>
             </div>
           </div>
@@ -242,7 +243,7 @@ export default function AddReminderSheet({ open, onOpenChange, reminder }: Props
             onClick={handleSave}
             disabled={saving}
           >
-            {saving ? t.preview_saving : (isEdit ? t.form_update_reminder : t.form_save_reminder)}
+            {ic(saving ? t.preview_saving : (isEdit ? t.form_update_reminder : t.form_save_reminder))}
           </Button>
         </div>
       </SheetContent>

@@ -36,6 +36,9 @@ function isTransferishIncome(t: ParsedTransaction): boolean {
   )
 }
 
+/** Equal amounts in two accounts are one movement only if at least one bank calls it a transfer. */
+const saysTransfer = (a: ParsedTransaction, b: ParsedTransaction) => TRANSFERISH.test(text(a)) || TRANSFERISH.test(text(b))
+
 function norm(s: string | null | undefined): string {
   return (s ?? '').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '')
 }
@@ -136,7 +139,7 @@ export function matchTransfersInBatch(input: ParsedTransaction[]): BatchMatchRes
     if (!isTransferishExpense(e)) continue
     const jIdx = rows.findIndex((c, j) =>
       j !== i &&
-      isTransferishIncome(c) &&
+      isTransferishIncome(c) && saysTransfer(e, c) &&
       sameAmount(c.amount, e.amount) &&
       dayDelta(c.transaction_date, e.transaction_date) <= MAX_DAY_DELTA &&
       norm(c.account_name) !== norm(e.account_name)
@@ -256,7 +259,7 @@ export function matchTransfersAgainstDb(
     if (isTransferishExpense(t)) {
       const match = dbRecent.find(d =>
         !consumed.has(d.id) && d.type === 'income' &&
-        isTransferishIncome(dbLiteToParsed(d)) &&
+        isTransferishIncome(dbLiteToParsed(d)) && saysTransfer(t, dbLiteToParsed(d)) &&
         sameAmount(d.amount, t.amount) &&
         dayDelta(d.transaction_date, t.transaction_date) <= MAX_DAY_DELTA &&
         norm(d.account_name) !== norm(t.account_name)
@@ -270,7 +273,7 @@ export function matchTransfersAgainstDb(
     } else if (isTransferishIncome(t)) {
       const match = dbRecent.find(d =>
         !consumed.has(d.id) && d.type === 'expense' &&
-        isTransferishExpense(dbLiteToParsed(d)) &&
+        isTransferishExpense(dbLiteToParsed(d)) && saysTransfer(t, dbLiteToParsed(d)) &&
         sameAmount(d.amount, t.amount) &&
         dayDelta(d.transaction_date, t.transaction_date) <= MAX_DAY_DELTA &&
         norm(d.account_name) !== norm(t.account_name)

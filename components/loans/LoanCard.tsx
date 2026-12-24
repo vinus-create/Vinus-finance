@@ -6,13 +6,15 @@ import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
-import { formatRM } from '@/lib/utils/loan-math'
+import { formatRM, instalmentsDue, balanceAfter, advanceMonths } from '@/lib/utils/loan-math'
+import { todayMY } from '@/lib/utils/date'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Loan } from '@/lib/types/app.types'
 import AddLoanSheet from './AddLoanSheet'
 import MakePaymentSheet from './MakePaymentSheet'
 import EarlySettlementSheet from './EarlySettlementSheet'
 import LoanAmortChart from './LoanAmortChart'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 const LOAN_TYPE_ICON: Record<string, string> = {
   home_loan:     '🏠',
@@ -55,6 +57,24 @@ export default function LoanCard({ loan }: Props) {
     : 0
   const paidAmount = loan.principal_amount - loan.outstanding_balance
 
+  // Instalments that fell due without being recorded: the balance above is too high by that much
+  const behind = instalmentsDue(loan.next_payment_date, loan.remaining_months, todayMY())
+  const caughtUp = behind > 0 ? balanceAfter(loan, behind) : loan.outstanding_balance
+  const [catching, setCatching] = useState(false)
+  async function catchUp() {
+    setCatching(true)
+    const { error } = await createClient().from('loans').update({
+      outstanding_balance: caughtUp,
+      remaining_months: Math.max(0, (loan.remaining_months ?? 0) - behind),
+      next_payment_date: advanceMonths(loan.next_payment_date!, behind),
+      is_active: caughtUp > 0,
+      updated_at: new Date().toISOString(),
+    }).eq('id', loan.id)
+    if (error) toast.error(error.message)
+    else { toast.success(`${loan.name} 已更新到最新一期`); router.refresh() }
+    setCatching(false)
+  }
+
   async function handleDelete() {
     if (!confirmDelete) {
       setConfirmDelete(true)
@@ -82,7 +102,7 @@ export default function LoanCard({ loan }: Props) {
           {/* Header */}
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-3">
-              <span className="text-2xl leading-none mt-0.5">{icon}</span>
+              <IconTile e={icon} />
               <div>
                 <p className="font-medium text-sm">{loan.name}</p>
                 <p className="text-xs text-muted-foreground">
@@ -127,6 +147,18 @@ export default function LoanCard({ loan }: Props) {
             </div>
           </div>
 
+          {behind > 0 && (
+            <div className="flex items-center gap-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold">有 {behind} 期到期还没记录</p>
+                <p className="text-xs">都还了的话，余额应该是 {formatRM(caughtUp)}</p>
+              </div>
+              <button onClick={catchUp} disabled={catching} className="h-11 px-4 rounded-full bg-amber-700 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-40">
+                {catching ? '…' : '都还了'}
+              </button>
+            </div>
+          )}
+
           {/* Action buttons */}
           <div className="grid grid-cols-2 gap-2 pt-1">
             <Button
@@ -134,7 +166,7 @@ export default function LoanCard({ loan }: Props) {
               className="bg-emerald-500 hover:bg-emerald-600 text-white text-xs h-8"
               onClick={() => setPayOpen(true)}
             >
-              💰 {t.loan_pay_btn}
+              <Icon e="💰" /> {t.loan_pay_btn}
             </Button>
             <Button
               size="sm"
@@ -142,7 +174,7 @@ export default function LoanCard({ loan }: Props) {
               className="text-xs h-8"
               onClick={() => setSettlementOpen(true)}
             >
-              🏁 {t.loan_settlement_btn}
+              <Icon e="🏁" /> {t.loan_settlement_btn}
             </Button>
           </div>
 
@@ -153,7 +185,7 @@ export default function LoanCard({ loan }: Props) {
               className="text-xs h-8"
               onClick={() => setEditOpen(true)}
             >
-              ✏️ {t.loan_edit_btn}
+              <Icon e="✏️" /> {t.loan_edit_btn}
             </Button>
             {confirmDelete ? (
               <Button
@@ -163,7 +195,7 @@ export default function LoanCard({ loan }: Props) {
                 onClick={handleDelete}
                 disabled={deleting}
               >
-                {deleting ? t.loan_deleting : '⚠️ ' + t.confirm}
+                {ic(deleting ? t.loan_deleting : '⚠️ ' + t.confirm)}
               </Button>
             ) : (
               <Button
@@ -172,7 +204,7 @@ export default function LoanCard({ loan }: Props) {
                 className="text-xs h-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
                 onClick={() => setConfirmDelete(true)}
               >
-                🗑️ {t.delete}
+                <Icon e="🗑️" /> {t.delete}
               </Button>
             )}
           </div>

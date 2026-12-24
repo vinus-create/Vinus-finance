@@ -4,6 +4,7 @@ import { useState, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { ParsedStockTrade, InvestmentStatementInfo } from '@/lib/ai/parser'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   onParsed: (trades: ParsedStockTrade[], info: InvestmentStatementInfo | null) => void
@@ -79,13 +80,13 @@ export default function InvestmentParser({ onParsed }: Props) {
           onClick={() => inputRef.current?.click()}
           className="w-full h-36 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-2 text-muted-foreground active:bg-muted transition-colors"
         >
-          <span className="text-3xl">📈</span>
+          <IconTile e="📈" className="size-12 text-2xl" />
           <span className="text-sm font-medium">{t.parser_investment_select}</span>
           <span className="text-xs">Moomoo · AHAM · EPF · Rakuten · IBKR</span>
         </button>
       ) : (
         <div className="flex items-center gap-3 p-3 rounded-xl bg-muted">
-          <span className="text-2xl shrink-0">📈</span>
+          <IconTile e="📈" />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium truncate">{file.name}</p>
             <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(1)} MB</p>
@@ -97,7 +98,7 @@ export default function InvestmentParser({ onParsed }: Props) {
       {/* Statement info badge */}
       {result?.info && (
         <div className="flex items-center gap-2 p-3 rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400 text-xs">
-          <span className="text-base">📊</span>
+          <span className="text-base"><Icon e="📊" /></span>
           <div>
             <p className="font-semibold">{result.info.broker_name} · {result.info.account_holder}</p>
             <p className="opacity-80">
@@ -131,7 +132,7 @@ export default function InvestmentParser({ onParsed }: Props) {
 
       {saved && (
         <div className="p-3 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 text-sm text-center font-semibold">
-          ✅ {result?.trades.length} trades saved to portfolio!
+          <Icon e="✅" /> {result?.trades.length} trades saved to portfolio!
         </div>
       )}
 
@@ -143,7 +144,7 @@ export default function InvestmentParser({ onParsed }: Props) {
               onClick={handleParse}
               disabled={loading}
             >
-              {loading ? '⏳ Analysing...' : '📈 Analyse Statement'}
+              {ic(loading ? '⏳ Analysing...' : '📈 Analyse Statement')}
             </Button>
           ) : (
             <Button
@@ -151,7 +152,7 @@ export default function InvestmentParser({ onParsed }: Props) {
               onClick={handleSave}
               disabled={loading}
             >
-              {loading ? '⏳ Saving...' : `💾 Save ${result.trades.length} Trades`}
+              {ic(loading ? '⏳ Saving...' : `💾 Save ${result.trades.length} Trades`)}
             </Button>
           )}
         </div>

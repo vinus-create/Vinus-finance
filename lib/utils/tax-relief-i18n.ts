@@ -262,6 +262,7 @@ const EN: Record<string, ReliefI18n> = {
     details: [
       'Fees paid to childcare centres or kindergartens registered with the relevant authority',
       'Cap: RM 3,000 per year',
+      'Child aged 6 and below; up to 12 from YA 2026',
       'Must be officially registered (Jabatan Kebajikan Masyarakat or MOE)',
       'Keep official fee receipts from the registered centre',
     ],
@@ -279,7 +280,7 @@ const EN: Record<string, ReliefI18n> = {
   },
   zakat_fitrah: {
     label: 'Zakat / Fitrah',
-    desc: 'Zakat and fitrah payments — full deduction with no cap',
+    desc: 'A rebate: taken straight off the tax you owe',
     details: [
       'Full deduction with no maximum cap',
       'Includes: Zakat Pendapatan, Zakat Perniagaan, Zakat Harta, Fitrah',
@@ -547,7 +548,7 @@ const MS: Record<string, ReliefI18n> = {
   },
   zakat_fitrah: {
     label: 'Zakat / Fitrah',
-    desc: 'Bayaran zakat dan fitrah — potongan penuh tanpa had',
+    desc: 'Rebat: ditolak terus daripada cukai yang perlu dibayar',
     details: [
       'Potongan penuh tanpa had maksimum',
       'Termasuk: Zakat Pendapatan, Zakat Perniagaan, Zakat Harta, Fitrah',
@@ -798,6 +799,7 @@ const ZH: Record<string, ReliefI18n> = {
     details: [
       '须为已注册的托儿中心或幼儿园收费',
       '上限：每年 RM 3,000',
+      '孩子 6 岁或以下；YA 2026 起放宽到 12 岁',
       '须经福利部或教育部正式注册',
       '请保存注册机构开具的正式收费收据',
     ],
@@ -815,7 +817,7 @@ const ZH: Record<string, ReliefI18n> = {
   },
   zakat_fitrah: {
     label: '天课/人头税（Zakat/Fitrah）',
-    desc: '天课及人头税缴款 — 全额扣除，无上限',
+    desc: '回扣：直接从要交的税里减掉',
     details: [
       '全额扣除，无最高上限',
       '包括：收入天课、商业天课、财产天课、人头税',

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { IconTile } from '@/components/ui/icon'
 
 interface Props {
   onDone: () => void
@@ -28,17 +29,17 @@ export default function SuccessCelebration({ onDone }: Props) {
       {PARTICLES.map((p, i) => (
         <span
           key={i}
-          className="absolute text-2xl animate-coin-rain"
+          className="absolute animate-coin-rain"
           style={{
             left: `calc(50% + ${p.x})`,
             top: '50%',
             animationDelay: p.delay,
           }}
         >
-          {p.emoji}
+          <IconTile e={p.emoji} className="absolute animate-coin-rain" />
         </span>
       ))}
-      <span className="text-5xl animate-sparkle-pop">✅</span>
+      <IconTile e="✅" className="size-16 rounded-2xl text-3xl animate-sparkle-pop" />
     </div>
   )
 }

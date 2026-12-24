@@ -25,6 +25,8 @@ const SCHEMA = `
   CREATE TABLE transactions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, type text, amount numeric,
     account_name text, to_account_name text, transaction_date date);
   CREATE TABLE monthly_bills (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, auto_deduct_account text);
+  CREATE TABLE user_assets (user_id uuid, estimated_value numeric);
+  CREATE TABLE loans (user_id uuid, outstanding_balance numeric, is_active bool DEFAULT true);
   CREATE TABLE app_config (key text PRIMARY KEY, value text);
   CREATE TABLE api_usage (day date, tier text, count int, PRIMARY KEY (day, tier));
   CREATE FUNCTION increment_api_usage(p_tier text) RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;
@@ -41,6 +43,7 @@ const SCHEMA = `
   -- mirror production: these already have RLS (verified live: rows exist, anon reads 0)
   ALTER TABLE accounts ENABLE ROW LEVEL SECURITY; ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
   ALTER TABLE monthly_bills ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE user_assets ENABLE ROW LEVEL SECURITY; ALTER TABLE loans ENABLE ROW LEVEL SECURITY;
 `
 const accounts = `
   INSERT INTO accounts (user_id, name, account_type, balance, last_statement_date) VALUES
@@ -130,6 +133,10 @@ assert.equal(await q1(`SELECT count(*)::int FROM budgets`), 2, 'q) a budget can 
 await db.query(`SELECT snapshot_net_worth()`); await db.query(`SELECT snapshot_net_worth()`)
 const snap = (await db.query(`SELECT assets, debts FROM net_worth_snapshots`)).rows
 assert.deepEqual(snap.map(r => [Number(r.assets), Number(r.debts)]), [[880 + 280, 100]], 'r) one snapshot a day: assets and debts apart')
+await db.query(`INSERT INTO loans VALUES ($1, 400000, true)`, [U]); await db.query(`SELECT snapshot_net_worth()`)
+assert.equal(await q1(`SELECT debts::int FROM net_worth_snapshots`), 100, 'r2) a mortgage without its house stays out')
+await db.query(`INSERT INTO user_assets VALUES ($1, 600000)`, [U]); await db.query(`SELECT snapshot_net_worth()`)
+assert.deepEqual((await db.query(`SELECT assets::int a, debts::int d FROM net_worth_snapshots`)).rows, [{ a: 601160, d: 400100 }], 'r3) house and mortgage are both counted')
 assert.equal(await q1(`SELECT has_function_privilege('authenticated', 'snapshot_net_worth()', 'EXECUTE')`), false, 's) users cannot trigger snapshots')
 
 console.log('AFTER  (migrations 002 + 003): all checks passed — balances, transfers, card payments, rename, access rules, snapshots, idempotent')

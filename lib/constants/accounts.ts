@@ -16,32 +16,31 @@ export const ACCOUNT_TYPE_CONFIG: Record<AccountType, { emoji: string; color: st
 export interface Institution {
   name: string
   type: AccountType
-  emoji: string
 }
 
 export const MY_INSTITUTIONS: Institution[] = [
   // Banks
-  { name: 'Maybank',       type: 'bank', emoji: '🟡' },
-  { name: 'CIMB',          type: 'bank', emoji: '🔴' },
-  { name: 'Public Bank',   type: 'bank', emoji: '🔵' },
-  { name: 'RHB',           type: 'bank', emoji: '🟢' },
-  { name: 'Hong Leong',    type: 'bank', emoji: '🔵' },
-  { name: 'AmBank',        type: 'bank', emoji: '🟣' },
-  { name: 'Bank Islam',    type: 'bank', emoji: '🟢' },
-  { name: 'BSN',           type: 'bank', emoji: '🔵' },
-  { name: 'Affin Bank',    type: 'bank', emoji: '🟠' },
+  { name: 'Maybank',       type: 'bank' },
+  { name: 'CIMB',          type: 'bank' },
+  { name: 'Public Bank',   type: 'bank' },
+  { name: 'RHB',           type: 'bank' },
+  { name: 'Hong Leong',    type: 'bank' },
+  { name: 'AmBank',        type: 'bank' },
+  { name: 'Bank Islam',    type: 'bank' },
+  { name: 'BSN',           type: 'bank' },
+  { name: 'Affin Bank',    type: 'bank' },
   // E-Wallets
-  { name: 'TNG eWallet',   type: 'ewallet', emoji: '💚' },
-  { name: 'GrabPay',       type: 'ewallet', emoji: '🟢' },
-  { name: 'ShopeePay',     type: 'ewallet', emoji: '🟠' },
-  { name: 'Boost',         type: 'ewallet', emoji: '🔴' },
-  { name: 'BigPay',        type: 'ewallet', emoji: '🔵' },
-  { name: 'MAE',           type: 'ewallet', emoji: '🟡' },
+  { name: 'TNG eWallet',   type: 'ewallet' },
+  { name: 'GrabPay',       type: 'ewallet' },
+  { name: 'ShopeePay',     type: 'ewallet' },
+  { name: 'Boost',         type: 'ewallet' },
+  { name: 'BigPay',        type: 'ewallet' },
+  { name: 'MAE',           type: 'ewallet' },
   // Investment
-  { name: 'ASNB',          type: 'investment', emoji: '📊' },
-  { name: 'Moomoo',        type: 'investment', emoji: '🐄' },
-  { name: 'Kenanga',       type: 'investment', emoji: '📈' },
-  { name: 'Maybank Trade', type: 'investment', emoji: '📊' },
-  { name: 'i-Invest',      type: 'investment', emoji: '💹' },
-  { name: 'StashAway',     type: 'investment', emoji: '📈' },
+  { name: 'ASNB',          type: 'investment' },
+  { name: 'Moomoo',        type: 'investment' },
+  { name: 'Kenanga',       type: 'investment' },
+  { name: 'Maybank Trade', type: 'investment' },
+  { name: 'i-Invest',      type: 'investment' },
+  { name: 'StashAway',     type: 'investment' },
 ]

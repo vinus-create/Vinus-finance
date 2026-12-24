@@ -18,6 +18,8 @@ import { DATE_LOCALE } from '@/lib/i18n/index'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { selectAll } from '@/lib/utils/select-all'
 import { upcomingDues, verdict } from '@/lib/utils/outlook'
+import { netWorth, flow, isMoneyBack } from '@/lib/utils/money'
+import { Icon, IconTile } from '@/components/ui/icon'
 
 const CASH_TYPES = ['bank', 'ewallet', 'cash']   // money you can pay with today
 const STALE_DAYS = 35                             // a monthly statement is late after this
@@ -50,7 +52,7 @@ export default async function DashboardPage({ searchParams }: Props) {
   const wanted = params.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : null
   const until = todayMY(30)
 
-  const [txns, accountsRes, remindersRes, untidyRes] = await Promise.all([
+  const [txns, accountsRes, remindersRes, untidyRes, assetsRes, debtRes] = await Promise.all([
     selectAll<TxnLite>((from, to) => supabase
       .from('transactions')
       .select('id, type, amount, ledger, account_name, transaction_date, expense_category, income_category, description, merchant_name')
@@ -65,6 +67,8 @@ export default async function DashboardPage({ searchParams }: Props) {
       .eq('user_id', user.id).eq('status', 'active').lte('due_date', until),
     supabase.from('transactions').select('id', { count: 'exact', head: true })
       .eq('user_id', user.id).or('expense_category.eq.other_expense,income_category.eq.other_income'),
+    supabase.from('user_assets').select('estimated_value').eq('user_id', user.id),
+    supabase.from('loans').select('outstanding_balance, monthly_payment').eq('user_id', user.id).eq('is_active', true),
   ])
 
   // Without ?month, open the newest month that has anything in it
@@ -100,7 +104,8 @@ export default async function DashboardPage({ searchParams }: Props) {
   const oldest = fed.map(asOf).sort((a, b) => (a ?? '').localeCompare(b ?? ''))[0] ?? null
 
   // ── Net worth ─────────────────────────────────────────────
-  const debts = counted.reduce((s, a) => s + Math.max(0, -a.balance), 0)
+  const loans = debtRes.data ?? []
+  const worth = netWorth(accounts, assetsRes.data ?? [], loans)
   const invested = sum(counted.filter(a => !CASH_TYPES.includes(a.account_type) && a.account_type !== 'credit_card'))
   const untidy = untidyRes.count ?? 0
 
@@ -110,7 +115,7 @@ export default async function DashboardPage({ searchParams }: Props) {
   for (const x of txns) {
     if (x.type === 'transfer') continue
     const m = byKey.get(x.transaction_date.slice(0, 7))
-    if (m) m[x.ledger === 'business' ? 'business' : 'personal'][x.type === 'income' ? 0 : 1] += Number(x.amount)
+    if (m) m[x.ledger === 'business' ? 'business' : 'personal'][x.type === 'income' && !isMoneyBack(x) ? 0 : 1] += isMoneyBack(x) ? -Number(x.amount) : Number(x.amount)
   }
 
   const monthLabel = new Date(year, month - 1, 1).toLocaleDateString(DATE_LOCALE[lang], {
@@ -119,7 +124,7 @@ export default async function DashboardPage({ searchParams }: Props) {
   })
 
   const monthTxns = txns.filter(x => x.transaction_date.startsWith(selected))
-  const totalExpense = monthTxns.filter(x => x.type === 'expense').reduce((s, x) => s + Number(x.amount), 0)
+  const totalExpense = flow(monthTxns).expense
 
   // All expense categories, biggest first
   const catSpend: Record<string, number> = {}
@@ -136,14 +141,14 @@ export default async function DashboardPage({ searchParams }: Props) {
   const recent = monthTxns.slice(0, 5)
 
   // ── Widget data (parallel fetch) ──────────────────────────
-  const [billsRes, loansRes, budgetsRes] = await Promise.all([
-    supabase.from('monthly_bills').select('amount, frequency_months').eq('user_id', user.id).eq('is_active', true),
-    supabase.from('loans').select('monthly_payment').eq('user_id', user.id).eq('is_active', true).gt('outstanding_balance', 0),
+  const [billsRes, budgetsRes] = await Promise.all([
+    supabase.from('monthly_bills').select('amount').eq('user_id', user.id).eq('is_active', true),
     supabase.from('budgets').select('budget_amount, expense_category').eq('user_id', user.id).eq('period_year', year).eq('period_month', month),
   ])
 
-  const totalBills = (billsRes.data ?? []).reduce((s, b) => s + Number(b.amount) / (b.frequency_months || 1), 0)
-  const totalLoans = (loansRes.data ?? []).reduce((s, l) => s + Number(l.monthly_payment), 0)
+  // monthly_bills.amount is already the monthly share (a quarterly bill is paid as amount × 3)
+  const totalBills = (billsRes.data ?? []).reduce((s, b) => s + Number(b.amount), 0)
+  const totalLoans = loans.filter(l => Number(l.outstanding_balance) > 0).reduce((s, l) => s + Number(l.monthly_payment), 0)
   const totalBudget = (budgetsRes.data ?? []).reduce((s, b) => s + Number(b.budget_amount), 0)
   // Budget spent = only spending in categories that have a budget set (matches budget page logic)
   const budgetedCategories = new Set((budgetsRes.data ?? []).map(b => b.expense_category))
@@ -167,12 +172,13 @@ export default async function DashboardPage({ searchParams }: Props) {
 
       {/* Net worth */}
       <Link href="/accounts" className="block mx-4 mt-3 p-4 rounded-2xl bg-card border border-border">
-        <p className="text-xs text-muted-foreground">净资产</p>
-        <p className="text-2xl font-bold tabular-nums">{rm(sum(counted))}</p>
-        <div className="grid grid-cols-3 gap-2 mt-3 text-sm tabular-nums">
-          <div><p className="text-xs text-muted-foreground">💵 现金</p>{rm(personalCash + businessCash)}</div>
-          <div><p className="text-xs text-muted-foreground">📈 投资</p>{rm(invested)}</div>
-          <div><p className="text-xs text-muted-foreground">💳 欠款</p>{rm(debts)}</div>
+        <p className="text-xs text-muted-foreground">{worth.complete ? '净资产' : '净资产（还没算房子、车和贷款）'}</p>
+        <p className="text-2xl font-bold tabular-nums">{rm(worth.total)}</p>
+        <div className={`grid ${worth.things > 0 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 mt-3 text-sm tabular-nums`}>
+          <div><p className="text-xs text-muted-foreground"><Icon e="💵" /> 现金</p>{rm(personalCash + businessCash)}</div>
+          <div><p className="text-xs text-muted-foreground"><Icon e="📈" /> 投资</p>{rm(invested)}</div>
+          {worth.things > 0 && <div><p className="text-xs text-muted-foreground"><Icon e="🏠" /> 房子、车等</p>{rm(worth.things)}</div>}
+          <div><p className="text-xs text-muted-foreground"><Icon e="💳" /> 欠款</p>{rm(worth.owe + (worth.complete ? worth.loans : 0))}</div>
         </div>
       </Link>
 
@@ -181,13 +187,13 @@ export default async function DashboardPage({ searchParams }: Props) {
         <div className="grid grid-cols-2 gap-3 px-4 mt-3">
           {staleAccounts.length > 0 && (
             <Link href="/transactions?new=1&tab=pdf" className="p-4 rounded-2xl bg-card border border-border last:odd:col-span-2">
-              <p className="text-2xl font-bold">📥 {staleAccounts.length}</p>
+              <p className="flex items-center gap-3 text-2xl font-bold tabular-nums"><IconTile e="📥" />{staleAccounts.length}</p>
               <p className="text-xs text-muted-foreground mt-1">个户口超过一个月没更新，一次选多份对账单导入</p>
             </Link>
           )}
           {untidy > 0 && (
             <Link href="/tidy" className="p-4 rounded-2xl bg-card border border-border last:odd:col-span-2">
-              <p className="text-2xl font-bold">🧹 {untidy}</p>
+              <p className="flex items-center gap-3 text-2xl font-bold tabular-nums"><IconTile e="🧹" />{untidy}</p>
               <p className="text-xs text-muted-foreground mt-1">笔还没分类，点几下就整理好</p>
             </Link>
           )}
@@ -239,7 +245,7 @@ export default async function DashboardPage({ searchParams }: Props) {
                   key={txn.id as string}
                   className="flex items-center gap-3 p-3 rounded-xl bg-card border border-border"
                 >
-                  <span className="text-xl shrink-0">{icon}</span>
+                  <IconTile e={icon} className="size-9 text-base" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{name}</p>
                     <p className="text-xs text-muted-foreground">{txn.transaction_date}</p>

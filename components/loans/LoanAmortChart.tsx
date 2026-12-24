@@ -8,6 +8,7 @@ import {
 import { calcFullAmortization } from '@/lib/utils/loan-math'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Loan } from '@/lib/types/app.types'
+import { Icon } from '@/components/ui/icon'
 
 interface Props {
   loan: Loan
@@ -87,7 +88,7 @@ export default function LoanAmortChart({ loan }: Props) {
         onClick={() => setOpen(v => !v)}
         className="w-full text-xs text-muted-foreground hover:text-foreground flex items-center justify-between py-1 transition-colors"
       >
-        <span>📊 {labelToggle}</span>
+        <span><Icon e="📊" /> {labelToggle}</span>
         {!open && totalInterest > 0 && (
           <span className="text-orange-500 font-medium">
             {lang === 'zh' ? `利息占 ${interestRatio}%` : lang === 'ms' ? `Faedah ${interestRatio}%` : `${interestRatio}% interest`}

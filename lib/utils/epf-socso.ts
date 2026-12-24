@@ -5,56 +5,43 @@
 
 // ─── EPF ─────────────────────────────────────────────────────
 
-/** EPF employee contribution rate: 11% of gross wages */
+/** Third Schedule: the rate applies to the top of the wage band (RM20 steps up to
+ *  RM5,000, RM100 steps above, exact wage above RM20,000), rounded up to the next ringgit. */
+function epfShare(wage: number, rate: number): number {
+  const step = wage <= 5000 ? 20 : 100
+  const base = wage > 20000 ? wage : Math.ceil(wage / step) * step
+  return Math.ceil(Math.round(base * rate * 100) / 100)
+}
+
+/** EPF employee contribution: 11% */
 export function calcEpfEmployee(grossWage: number): number {
-  if (grossWage <= 0) return 0
-  // EPF uses the "Third Schedule" – in practice rounds to nearest RM
-  return Math.round(grossWage * 0.11)
+  return grossWage <= 0 ? 0 : epfShare(grossWage, 0.11)
 }
 
 /** EPF employer contribution: 13% for wages ≤ RM5,000, 12% above */
 export function calcEpfEmployer(grossWage: number): number {
   if (grossWage <= 0) return 0
-  const rate = grossWage <= 5000 ? 0.13 : 0.12
-  return Math.round(grossWage * rate)
+  return epfShare(grossWage, grossWage <= 5000 ? 0.13 : 0.12)
 }
 
-// ─── SOCSO (PERKESO) ─────────────────────────────────────────
+// ─── SOCSO & EIS (PERKESO) ───────────────────────────────────
 
-/**
- * SOCSO employee contribution (First Category – Employment Injury + Invalidity)
- * Based on the PERKESO Contribution Rate Table
- * Employee pays 0.5% of wages, capped at RM4,000/month (max RM19.75/month)
- */
-export function calcSocsoEmployee(grossWage: number): number {
-  if (grossWage <= 0) return 0
-  const cappedWage = Math.min(grossWage, 4000)
-  // SOCSO table: increments of 0.5 per RM100 wage bracket, simplified
-  const raw = cappedWage * 0.005
-  // Round up to nearest RM0.05 (SOCSO table granularity)
-  return Math.ceil(raw * 20) / 20
+/** PERKESO charges the middle of each RM100 wage band. Wage ceiling RM6,000 since 1 Oct 2024. */
+function perkesoWage(wage: number): number {
+  return wage <= 0 ? 0 : Math.min(Math.ceil(wage / 100) * 100, 6000) - 50
 }
+/** Table amounts go up to the next 5 sen. */
+const up5 = (n: number) => Math.ceil(Math.round(n * 2000) / 100) / 20
 
-/** SOCSO employer contribution: ~1.75% of wages (capped at RM4,000) */
-export function calcSocsoEmployer(grossWage: number): number {
-  if (grossWage <= 0) return 0
-  const cappedWage = Math.min(grossWage, 4000)
-  return Math.ceil(cappedWage * 0.0175 * 20) / 20
-}
+/** SOCSO employee share (Invalidity) 0.5% — RM29.75 at the ceiling */
+export function calcSocsoEmployee(grossWage: number): number { return up5(perkesoWage(grossWage) * 0.005) }
 
-// ─── EIS (Employment Insurance System) ───────────────────────
+/** LINDUNG 24 Jam 0.75% (June 2026 – May 2028), paid by the employee only.
+ *  Locals are in by default and could opt out until 31 Aug 2026. */
+export function calcLindung24(grossWage: number): number { return up5(perkesoWage(grossWage) * 0.0075) }
 
-/** EIS employee contribution: 0.2% of wages, capped at RM5,000 (max RM10/month) */
-export function calcEisEmployee(grossWage: number): number {
-  if (grossWage <= 0) return 0
-  const cappedWage = Math.min(grossWage, 5000)
-  return Math.ceil(cappedWage * 0.002 * 100) / 100
-}
-
-/** EIS employer contribution: 0.2% */
-export function calcEisEmployer(grossWage: number): number {
-  return calcEisEmployee(grossWage)
-}
+/** EIS employee share 0.2% — RM11.90 at the ceiling */
+export function calcEisEmployee(grossWage: number): number { return up5(perkesoWage(grossWage) * 0.002) }
 
 // ─── Summary ─────────────────────────────────────────────────
 
@@ -64,22 +51,25 @@ export interface EpfSocsoSummary {
   epfEmployer: number      // employer contributes to EPF (informational)
   socsoEmployee: number    // SOCSO employee portion
   eisEmployee: number      // EIS employee portion
-  totalDeductions: number  // epfEmployee + socsoEmployee + eisEmployee
+  lindung24: number        // LINDUNG 24 Jam, optional for locals
+  totalDeductions: number  // epfEmployee + socsoEmployee + eisEmployee + lindung24
   netTakehome: number      // grossWage - totalDeductions
 }
 
-export function calcEpfSocso(grossWage: number): EpfSocsoSummary {
+export function calcEpfSocso(grossWage: number, withLindung = true): EpfSocsoSummary {
   const epfEmployee = calcEpfEmployee(grossWage)
   const epfEmployer = calcEpfEmployer(grossWage)
   const socsoEmployee = calcSocsoEmployee(grossWage)
   const eisEmployee = calcEisEmployee(grossWage)
-  const totalDeductions = epfEmployee + socsoEmployee + eisEmployee
+  const lindung24 = withLindung ? calcLindung24(grossWage) : 0
+  const totalDeductions = epfEmployee + socsoEmployee + eisEmployee + lindung24
   return {
     grossWage,
     epfEmployee,
     epfEmployer,
     socsoEmployee,
     eisEmployee,
+    lindung24,
     totalDeductions,
     netTakehome: grossWage - totalDeductions,
   }

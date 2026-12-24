@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   initialName: string | null
@@ -126,7 +127,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
         <Separator />
 
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">🎂 出生日期</p>
+          <p className="text-xs text-muted-foreground"><Icon e="🎂" /> 出生日期</p>
           <Input type="date" value={dob} onChange={e => setDob(e.target.value)} className="h-9 text-sm" />
           <p className="text-[10px] text-muted-foreground">用于存钱目标「届时年龄」计算</p>
         </div>
@@ -135,7 +136,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
 
         <Button className="w-full h-9 bg-emerald-500 text-white hover:bg-emerald-600 text-sm"
           onClick={handleSave} disabled={saving}>
-          {saved ? t.settings_profile_saved : saving ? '…' : t.settings_save_profile}
+          {ic(saved ? t.settings_profile_saved : saving ? '…' : t.settings_save_profile)}
         </Button>
 
         <Separator />
@@ -146,7 +147,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Telegram 机器人</p>
             {tgLinked && (
               <span className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 px-1.5 py-0.5 rounded-full font-medium">
-                ✅ 已连接
+                <Icon e="✅" /> 已连接
               </span>
             )}
           </div>
@@ -154,7 +155,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
           {tgLinked ? (
             <div className="space-y-2">
               <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800">
-                <span className="text-2xl">🤖</span>
+                <IconTile e="🤖" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">已绑定 @VinusFinance_Bot</p>
                   <p className="text-[10px] text-muted-foreground">发送收据/文字/语音到 Telegram 自动记账</p>
@@ -169,16 +170,16 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
             <div className="space-y-2">
               <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 space-y-1">
                 <p className="text-xs font-medium text-blue-700 dark:text-blue-400">绑定后可以：</p>
-                <p className="text-[10px] text-muted-foreground">📝 发文字 → 自动记账（rm15 nasi lemak）</p>
-                <p className="text-[10px] text-muted-foreground">📸 发收据照片 → AI 识别记账</p>
-                <p className="text-[10px] text-muted-foreground">🎤 发语音 → 语音记账</p>
+                <p className="text-[10px] text-muted-foreground"><Icon e="📝" /> 发文字 → 自动记账（rm15 nasi lemak）</p>
+                <p className="text-[10px] text-muted-foreground"><Icon e="📸" /> 发收据照片 → AI 识别记账</p>
+                <p className="text-[10px] text-muted-foreground"><Icon e="🎤" /> 发语音 → 语音记账</p>
                 <p className="text-[10px] text-muted-foreground">/report → 查看本周消费报告</p>
               </div>
 
               {tgWaiting ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
-                    <span className="text-base animate-bounce">⏳</span>
+                    <span className="text-base animate-bounce"><Icon e="⏳" /></span>
                     <p className="text-xs text-amber-700 dark:text-amber-400">
                       请在 Telegram 中点击 <strong>START</strong>，然后回来刷新状态
                     </p>
@@ -200,9 +201,9 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
                   onClick={handleConnectTelegram}
                   disabled={tgLoading}
                 >
-                  {tgLoading
+                  {ic(tgLoading
                     ? '⏳ 生成链接中...'
-                    : '🔗 一键绑定 Telegram'}
+                    : '🔗 一键绑定 Telegram')}
                 </Button>
               )}
 

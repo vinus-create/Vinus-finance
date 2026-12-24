@@ -9,14 +9,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
 import { calcPaymentSplit, advanceMonths } from '@/lib/utils/loan-math'
+import { AccountDot } from '@/components/accounts/AccountTile'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Loan, Account } from '@/lib/types/app.types'
 import { todayMY } from '@/lib/utils/date'
-
-function accountEmoji(type: Account['account_type']): string {
-  const map: Record<string, string> = { bank: '🏦', ewallet: '💳', investment: '📈', cash: '💵', credit_card: '💳', other: '🏧' }
-  return map[type] ?? '🏦'
-}
 
 interface Props {
   loan: Loan
@@ -69,9 +65,11 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
     : { principal: 0, interest: 0 }
 
   const newBalance = Math.max(0, loan.outstanding_balance - split.principal)
-  const newRemaining = Math.max(0, (loan.remaining_months ?? loan.tenure_months) - 1)
+  // a part payment lowers the balance but does not settle the month
+  const full = paymentAmt >= loan.monthly_payment * 0.95
+  const newRemaining = Math.max(0, (loan.remaining_months ?? loan.tenure_months) - (full ? 1 : 0))
   // Advance from the loan's scheduled due date (preserves day-of-month), not from the user's payment date
-  const nextPaymentDate = advanceMonths(loan.next_payment_date ?? loan.start_date, 1)
+  const nextPaymentDate = full ? advanceMonths(loan.next_payment_date ?? loan.start_date, 1) : loan.next_payment_date
 
   async function handleSave() {
     if (paymentAmt <= 0) return
@@ -116,13 +114,14 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
         outstanding_balance: newBalance,
         remaining_months: newRemaining,
         next_payment_date: nextPaymentDate,
+        is_active: newBalance > 0,
         updated_at: new Date().toISOString(),
       }).eq('id', loan.id)
       if (loanErr) throw new Error(loanErr.message)
 
       // 3. Advance recurring reminders to next period
       // Match by linked_loan_id OR by title containing the loan name
-      const { data: linkedReminders } = await supabase
+      const { data: linkedReminders } = !full ? { data: [] } : await supabase
         .from('reminders')
         .select('id, due_date, frequency')
         .eq('user_id', user.id)
@@ -204,7 +203,7 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
                         : 'border-border hover:bg-muted'
                     }`}
                   >
-                    <span>{accountEmoji(acct.account_type)}</span>
+                    <AccountDot name={acct.name} type={acct.account_type} />
                     <span>{acct.name}</span>
                     <span className={`text-xs ${selectedAccount === acct.name ? 'text-white/80' : 'text-muted-foreground'}`}>
                       RM {Number(acct.balance).toFixed(2)}

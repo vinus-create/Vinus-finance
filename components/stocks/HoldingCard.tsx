@@ -8,6 +8,7 @@ import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { StockHolding } from '@/lib/types/app.types'
 import type { PriceData } from './StocksClient'
 import { todayMY } from '@/lib/utils/date'
+import { Icon, ic, IconTile } from '@/components/ui/icon'
 
 // ─── EPF Annual Dividend Helper ───────────────────────────────
 
@@ -60,7 +61,7 @@ function EpfDividendButton({ holding }: { holding: StockHolding }) {
         onClick={() => setShowInput(true)}
         className="w-full text-xs py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition-colors"
       >
-        🎁 申请年度红利
+        <Icon e="🎁" /> 申请年度红利
       </button>
     )
   }
@@ -93,23 +94,26 @@ function EpfDividendButton({ holding }: { holding: StockHolding }) {
 interface Props {
   holding: StockHolding
   priceData: PriceData | null
+  /** In the holding's own currency; the average cost when no price came back */
+  currentPrice: number
+  /** RM per unit of the holding's currency, for foreign holdings only */
+  rateToRM: number | null
   onEdit: () => void
 }
 
-export default function HoldingCard({ holding, priceData, onEdit }: Props) {
+export default function HoldingCard({ holding, priceData, currentPrice, rateToRM, onEdit }: Props) {
   const { t } = useLang()
   const router = useRouter()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   const isGoldMyrGram = holding.ticker === 'GOLD-MYR-GRAM'
-  const currentPrice = priceData?.price ?? holding.avg_cost_price
   const marketValue = holding.shares * currentPrice
   const costBasis = holding.shares * holding.avg_cost_price
   const unrealizedPnl = marketValue - costBasis
   const unrealizedPct = costBasis > 0 ? (unrealizedPnl / costBasis) * 100 : 0
-  const dayChange = priceData ? priceData.price - priceData.prevClose : 0
-  const dayChangePct = priceData && priceData.prevClose > 0 ? (dayChange / priceData.prevClose) * 100 : 0
+  const dayChangePct = priceData && priceData.prevClose > 0 ? (priceData.price / priceData.prevClose - 1) * 100 : 0
+  const dayChange = currentPrice - currentPrice / (1 + dayChangePct / 100)
 
   async function handleDelete() {
     if (!confirmDelete) { setConfirmDelete(true); return }
@@ -148,10 +152,10 @@ export default function HoldingCard({ holding, priceData, onEdit }: Props) {
       <div className="flex items-start justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-lg">{assetMeta.emoji}</span>
+            <IconTile e={assetMeta.emoji} className="size-9 text-base" />
             <p className="font-bold text-base">{holding.ticker}</p>
             <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
-              {assetMeta.label}
+              {ic(assetMeta.label)}
             </span>
             {holding.exchange && (
               <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
@@ -196,6 +200,7 @@ export default function HoldingCard({ holding, priceData, onEdit }: Props) {
         <div>
           <p className="text-[10px] text-muted-foreground">{t.stocks_market_value}</p>
           <p className="text-xs font-semibold">{currSymbol}{marketValue.toFixed(2)}</p>
+          {rateToRM && <p className="text-[10px] text-muted-foreground">≈ RM {(marketValue * rateToRM).toFixed(2)}</p>}
         </div>
       </div>
 
@@ -225,7 +230,7 @@ export default function HoldingCard({ holding, priceData, onEdit }: Props) {
           onClick={onEdit}
           className="flex-1 text-xs py-1.5 rounded-lg border border-border hover:bg-muted transition-colors"
         >
-          ✏️ {t.loan_edit_btn}
+          <Icon e="✏️" /> {t.loan_edit_btn}
         </button>
         {confirmDelete ? (
           <>
@@ -234,7 +239,7 @@ export default function HoldingCard({ holding, priceData, onEdit }: Props) {
               disabled={deleting}
               className="flex-1 text-xs py-1.5 rounded-lg bg-red-500 text-white"
             >
-              ⚠️ {t.confirm}
+              <Icon e="⚠️" /> {t.confirm}
             </button>
             <button
               onClick={() => setConfirmDelete(false)}
@@ -248,7 +253,7 @@ export default function HoldingCard({ holding, priceData, onEdit }: Props) {
             onClick={() => setConfirmDelete(true)}
             className="flex-1 text-xs py-1.5 rounded-lg border border-border text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
           >
-            🗑️ {t.delete}
+            <Icon e="🗑️" /> {t.delete}
           </button>
         )}
       </div>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { calcTaxSummary, type TaxSummary } from '@/lib/utils/tax-calc'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   /** Pre-filled from DB reliefs so the estimator uses current year data */
@@ -49,7 +50,7 @@ export default function TaxEstimator({ reliefs, prefillIncome }: Props) {
         className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
         onClick={handleCalc}
       >
-        {t.tax_calc_btn}
+        {ic(t.tax_calc_btn)}
       </Button>
 
       {result && (
@@ -90,6 +91,7 @@ export default function TaxEstimator({ reliefs, prefillIncome }: Props) {
               <p className="text-xs text-muted-foreground mt-1">
                 {t.tax_monthly_pcb} {fmt(result.estimatedTax / 12)} {t.tax_per_month}
               </p>
+              {result.rebate > 0 && <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">已减去回扣（Rebate / Zakat）{fmt(result.rebate)}</p>}
             </CardContent>
           </Card>
 

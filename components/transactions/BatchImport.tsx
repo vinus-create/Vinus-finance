@@ -6,6 +6,7 @@ import { onAccount } from '@/lib/utils/statement-rows'
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import type { IngestMeta, IngestSaveRequest } from '@/lib/types/ingest.types'
 import type { DetectedAccount } from './PDFParser'
+import { ic } from '@/components/ui/icon'
 
 type State = 'waiting' | 'reading' | 'ready' | 'duplicate' | 'failed' | 'saving' | 'saved'
 type Parsed = IngestMeta & { transactions: ParsedTransaction[]; detectedAccount: DetectedAccount | null }
@@ -105,11 +106,12 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
         {items.map((it, idx) => {
           const skip = (it.parsed?.duplicates.length ?? 0) + (it.parsed?.suspected.length ?? 0)
           const candidate = it.parsed?.candidateAccount
+          const off = it.state === 'ready' ? it.parsed!.reconcile?.diff ?? 0 : 0
           const canCreate = candidate && !/unknown|tidak diketahui|未知/i.test(candidate.suggested_name)
           return (
             <li key={idx} className="p-3">
               <div className="flex items-center gap-3">
-                <span className={`text-xl ${it.state === 'reading' || it.state === 'saving' ? 'animate-pulse' : ''}`}>{ICON[it.state]}</span>
+                <span className={`text-xl ${it.state === 'reading' || it.state === 'saving' ? 'animate-pulse' : ''}`}>{ic(ICON[it.state])}</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">{it.account && it.account !== NEW ? it.account : it.file.name}</p>
                   <p className="text-xs text-muted-foreground truncate">
@@ -121,19 +123,22 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
                 {it.state === 'ready' && (
                   <button onClick={() => patch(idx, { ledger: it.ledger === 'business' ? 'personal' : 'business' })} disabled={saving}
                     aria-label="换个人或生意账本" className="h-9 px-3 rounded-full border border-border text-xs whitespace-nowrap">
-                    {it.ledger === 'business' ? '🏪 生意' : '👤 个人'}
+                    {ic(it.ledger === 'business' ? '🏪 生意' : '👤 个人')}
                   </button>
                 )}
                 {it.state === 'failed' && it.file.size <= MAX_BYTES && (
                   <button onClick={() => read(idx)} className="h-9 px-3 rounded-full border border-border text-xs">重试</button>
                 )}
               </div>
+              {Math.abs(off) >= 0.01 && (
+                <p className="mt-2 text-xs text-amber-800 dark:text-amber-400">和对账单差 RM {Math.abs(off).toFixed(2)}，可能漏读一笔。保存后请核对这份</p>
+              )}
               {it.state === 'ready' && !it.parsed!.detectedAccount && (
                 <select value={it.account} onChange={e => patch(idx, { account: e.target.value })} disabled={saving} aria-label="这份对账单是哪个户口"
                   className={`mt-2 w-full h-11 px-3 text-sm rounded-xl border bg-background ${it.account ? 'border-border' : 'border-amber-500'}`}>
                   <option value="">这是哪个户口？请选</option>
                   {accounts.map(a => <option key={a} value={a}>{a}</option>)}
-                  {canCreate && <option value={NEW}>✨ 新建「{candidate.suggested_name}」</option>}
+                  {canCreate && <option value={NEW}>新建「{candidate.suggested_name}」</option>}
                 </select>
               )}
             </li>

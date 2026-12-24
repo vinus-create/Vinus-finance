@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { useCustomCategories, invalidateCustomCategories } from '@/lib/hooks/useCustomCategories'
+import { Icon, ic } from '@/components/ui/icon'
 
 const ICONS = ['🏷️', '🍜', '🛒', '🚗', '🏠', '💊', '🎮', '✈️', '👕', '💰', '📦', '🐾', '🎁', '☕', '⚽', '📚', '💡', '🔧', '🎨', '🍺']
 
@@ -57,7 +58,7 @@ export default function CategoryManager() {
               kind === k ? 'bg-emerald-500 text-white font-semibold' : 'bg-background text-muted-foreground hover:bg-muted'
             }`}
           >
-            {lbl}
+            {ic(lbl)}
           </button>
         ))}
       </div>
@@ -67,8 +68,8 @@ export default function CategoryManager() {
         <div className="flex flex-wrap gap-1.5">
           {cats.map(c => (
             <span key={c.slug} className="inline-flex items-center gap-1 text-xs bg-muted px-2.5 py-1.5 rounded-full">
-              <span>{c.icon}</span>
-              <span>{c.label}</span>
+              <span>{ic(c.icon)}</span>
+              <span>{ic(c.label)}</span>
               <button onClick={() => del(c.slug)} className="ml-0.5 text-muted-foreground hover:text-red-500">✕</button>
             </span>
           ))}
@@ -81,11 +82,12 @@ export default function CategoryManager() {
           <button
             key={e}
             onClick={() => setIcon(e)}
-            className={`w-8 h-8 rounded-lg text-lg flex items-center justify-center transition-colors ${
-              icon === e ? 'bg-emerald-500' : 'bg-muted hover:bg-muted/70'
+            aria-pressed={icon === e}
+            className={`size-10 rounded-lg text-lg flex items-center justify-center transition-colors ${
+              icon === e ? 'bg-emerald-600 text-white' : 'bg-muted hover:bg-muted/70'
             }`}
           >
-            {e}
+            <Icon e={e} />
           </button>
         ))}
       </div>
@@ -104,7 +106,7 @@ export default function CategoryManager() {
           disabled={busy || !label.trim()}
           className="text-sm bg-emerald-500 text-white px-4 rounded-lg disabled:opacity-40"
         >
-          {icon} 添加
+          {ic(icon)} 添加
         </button>
       </div>
     </div>

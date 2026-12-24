@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { rateToMYR } from '@/lib/utils/fx'
 
 interface YahooMeta {
   regularMarketPrice: number
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   async function fetchYahoo(ticker: string): Promise<{ price: number; prevClose: number; name: string; currency: string } | null> {
     try {
       const res = await fetch(
-        `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=1d&range=1d`,
+        `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?interval=1d&range=1d`,
         {
           headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VinusFinance/1.0)' },
           next: { revalidate: 60 },
@@ -82,7 +83,12 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json(results, {
+  // What one unit of each currency is worth in RM, so a total can mix Bursa, US shares and crypto
+  const wanted = (request.nextUrl.searchParams.get('currencies') ?? '').split(',').map(c => c.trim().toUpperCase())
+  const currencies = [...new Set([...wanted, ...Object.values(results).map(r => r?.currency.toUpperCase() ?? '')])].filter(c => /^[A-Z]{3}$/.test(c)).slice(0, 10)
+  const fx = Object.fromEntries(await Promise.all(currencies.map(async c => [c, await rateToMYR(c)] as const)))
+
+  return NextResponse.json({ prices: results, fx }, {
     headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120' },
   })
 }

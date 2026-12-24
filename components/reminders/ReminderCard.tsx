@@ -11,6 +11,7 @@ import type { Reminder } from '@/lib/types/app.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import AddReminderSheet from './AddReminderSheet'
 import { advanceDate } from '@/lib/utils/outlook'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   reminder: Reminder
@@ -79,7 +80,7 @@ export default function ReminderCard({ reminder }: Props) {
         <CardContent className="p-4 space-y-3">
           {/* Header */}
           <div className="flex items-start gap-3">
-            <span className="text-2xl shrink-0 mt-0.5">🔔</span>
+            <IconTile e="🔔" />
             <div className="flex-1 min-w-0">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-sm">{reminder.title}</p>
@@ -103,11 +104,11 @@ export default function ReminderCard({ reminder }: Props) {
                     ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400'
                     : 'bg-muted text-muted-foreground'
                 )}>
-                  {isOverdue
+                  {ic(isOverdue
                     ? `${t.reminder_overdue_days} ${Math.abs(diffDays)} ${t.reminder_days}`
                     : diffDays === 0
                     ? t.reminder_today
-                    : `${diffDays} ${t.reminder_days_left}`}
+                    : `${diffDays} ${t.reminder_days_left}`)}
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {reminder.due_date} • {FREQ_LABELS[reminder.frequency] ?? reminder.frequency}
@@ -123,11 +124,11 @@ export default function ReminderCard({ reminder }: Props) {
             onClick={markDone}
             disabled={loading}
           >
-            {loading
+            {ic(loading
               ? '⏳...'
               : reminder.frequency === 'once'
               ? t.reminder_mark_done
-              : `${t.reminder_done_next} ${advanceDate(reminder.due_date, reminder.frequency)}`}
+              : `${t.reminder_done_next} ${advanceDate(reminder.due_date, reminder.frequency)}`)}
           </Button>
 
           {/* Edit + Delete row */}
@@ -138,7 +139,7 @@ export default function ReminderCard({ reminder }: Props) {
               className="text-xs h-8"
               onClick={() => setEditOpen(true)}
             >
-              ✏️ {t.reminder_edit_btn}
+              <Icon e="✏️" /> {t.reminder_edit_btn}
             </Button>
             {confirmDelete ? (
               <Button
@@ -148,7 +149,7 @@ export default function ReminderCard({ reminder }: Props) {
                 onClick={handleDelete}
                 disabled={deleting}
               >
-                {deleting ? '…' : `⚠️ ${t.confirm}`}
+                {ic(deleting ? '…' : `⚠️ ${t.confirm}`)}
               </Button>
             ) : (
               <Button
@@ -157,7 +158,7 @@ export default function ReminderCard({ reminder }: Props) {
                 className="text-xs h-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
                 onClick={() => setConfirmDelete(true)}
               >
-                🗑️ {t.delete}
+                <Icon e="🗑️" /> {t.delete}
               </Button>
             )}
           </div>

@@ -7,7 +7,8 @@ import { createClient } from '@/lib/supabase/client'
 import AddBillSheet, { type MonthlyBill } from './AddBillSheet'
 import EmptyState from '@/components/ui/EmptyState'
 import { useFabAction } from '@/lib/hooks/useFabAction'
-import { todayMY } from '@/lib/utils/date'
+import { todayMY, nowMY } from '@/lib/utils/date'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   initialBills: MonthlyBill[]
@@ -59,7 +60,7 @@ export default function BillsClient({ initialBills }: Props) {
   }
 
   // Group by upcoming due day this month
-  const today = new Date().getDate()
+  const today = nowMY().day
   const upcoming = bills.filter(b => b.due_day >= today)
   const past = bills.filter(b => b.due_day < today)
 
@@ -160,7 +161,7 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
   return (
     <div className="rounded-2xl bg-card border border-border overflow-hidden">
       <div className="flex items-center gap-3 p-4">
-        <span className="text-2xl shrink-0">{bill.emoji}</span>
+        <IconTile e={bill.emoji} />
 
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold truncate">{bill.name}</p>
@@ -168,13 +169,13 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
             <span className="text-xs text-muted-foreground">
             {freq === 1 ? '每月' : freq === 12 ? '每年' : `每${freq}个月`} {bill.due_day} 日
           </span>
-            {isDue && <span className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-medium">⚡ {daysLeft === 0 ? '今天到期' : `${daysLeft} 天后`}</span>}
+            {isDue && <span className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-medium"><Icon e="⚡" /> {daysLeft === 0 ? '今天到期' : `${daysLeft} 天后`}</span>}
             {isOverdue && <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">已过</span>}
           </div>
           <div className="flex gap-2 mt-1 flex-wrap">
-            {bill.auto_remind && <span className="text-[10px] text-blue-500">🔔 提醒</span>}
+            {bill.auto_remind && <span className="text-[10px] text-blue-500"><Icon e="🔔" /> 提醒</span>}
             {bill.auto_deduct_account && (
-              <span className="text-[10px] text-emerald-600">💳 {bill.auto_deduct_account}</span>
+              <span className="text-[10px] text-emerald-600"><Icon e="💳" /> {bill.auto_deduct_account}</span>
             )}
           </div>
         </div>
@@ -206,7 +207,7 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
           disabled={paying}
           className="w-full py-2.5 text-xs font-semibold bg-emerald-500 text-white hover:bg-emerald-600 active:scale-[0.99] transition-all"
         >
-          {paying ? '扣款中...' : `💳 从 ${bill.auto_deduct_account} 扣款 RM ${payAmount.toFixed(2)}`}
+          {ic(paying ? '扣款中...' : `💳 从 ${bill.auto_deduct_account} 扣款 RM ${payAmount.toFixed(2)}`)}
         </button>
       )}
     </div>

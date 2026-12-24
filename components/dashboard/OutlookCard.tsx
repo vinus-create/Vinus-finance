@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { advanceDate, type Due, type Verdict } from '@/lib/utils/outlook'
 import { todayMY } from '@/lib/utils/date'
+import { ic } from '@/components/ui/icon'
 
 const rm = (n: number) => `RM ${Math.round(n).toLocaleString('en-MY')}`
 
@@ -53,7 +54,7 @@ export default function OutlookCard({ result, need, personal, business, dues, as
         <div className="flex-1 min-w-0">
           <p className="text-sm truncate">{d.title}</p>
           <p className={`text-xs ${late ? 'text-red-600 dark:text-red-400 font-medium' : 'text-muted-foreground'}`}>
-            {late ? '⏰ 过期 ' : ''}{Number(d.date.slice(5, 7))}月{Number(d.date.slice(8))}日{d.card ? ' · 按卡上欠款' : ''}
+            {ic(late ? '⏰ 过期 ' : '')}{Number(d.date.slice(5, 7))}月{Number(d.date.slice(8))}日{d.card ? ' · 按卡上欠款' : ''}
           </p>
         </div>
         <span className="text-sm font-semibold tabular-nums">{rm(d.amount)}</span>
@@ -73,7 +74,7 @@ export default function OutlookCard({ result, need, personal, business, dues, as
     <section className="px-4 pt-4">
       <div className={`${look.box} text-white rounded-2xl p-5`}>
         <p className="text-sm opacity-90">未来 30 天要付 {rm(need)}</p>
-        <p className="text-2xl font-bold mt-1">{look.icon} {look.big(rm(result.amount))}</p>
+        <p className="text-2xl font-bold mt-1">{ic(look.icon)} {look.big(rm(result.amount))}</p>
         <p className="text-sm opacity-90">{look.sub}</p>
 
         {/* have (personal + business) against the need marker */}

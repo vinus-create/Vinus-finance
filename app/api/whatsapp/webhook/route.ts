@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction } from '@/lib/ai/parser'
 import { verifyMetaSignature } from '@/lib/utils/webhook-auth'
+import { todayMY } from '@/lib/utils/date'
+import { flow } from '@/lib/utils/money'
 
 const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'vinus-finance-verify'
 const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID
@@ -108,22 +110,19 @@ export async function POST(request: NextRequest) {
 
     // ── REPORT: weekly summary ────────────────────────────────
     } else if (upperText === 'REPORT' || upperText === 'SUMMARY') {
-      const since = new Date()
-      since.setDate(since.getDate() - 7)
-      const sinceStr = since.toISOString().slice(0, 10)
+      const sinceStr = todayMY(-7)
       const { data: txns } = await supabase
         .from('transactions')
-        .select('type, amount, expense_category, merchant_name')
+        .select('type, amount, currency, income_category, expense_category, merchant_name')
         .eq('user_id', userId)
         .gte('transaction_date', sinceStr)
-      const income = (txns ?? []).filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0)
-      const expense = (txns ?? []).filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0)
+      const { income, expense } = flow(txns ?? [])
       reply = `📊 *Last 7 days — ${firstName}*\n\n` +
         `💰 Income: RM${income.toFixed(2)}\n` +
         `💸 Expenses: RM${expense.toFixed(2)}\n` +
         `📈 Net: RM${(income - expense).toFixed(2)}\n` +
         `📝 ${(txns ?? []).length} transactions\n\n` +
-        `Full details: vinus-finance.vercel.app`
+        `Full details: finance.vinustore.com.my`
 
     // ── Text message → parse transaction ─────────────────────
     } else if (msgType === 'text' && text) {
@@ -192,7 +191,7 @@ export async function POST(request: NextRequest) {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function saveTxn(supabase: any, userId: string, txn: any) {
-  const { data } = await supabase.from('transactions').insert({
+  const { data, error } = await supabase.from('transactions').insert({
     user_id: userId,
     type: txn.type,
     amount: txn.amount,
@@ -206,6 +205,7 @@ async function saveTxn(supabase: any, userId: string, txn: any) {
     ledger: txn.ledger || 'personal',
     is_tax_deductible: txn.is_tax_deductible,
   }).select('id').single()
+  if (error) throw new Error(error.message)   // never answer "saved" when it was not
   return data
 }
 

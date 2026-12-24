@@ -1,6 +1,7 @@
 'use client'
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { IconTile } from '@/components/ui/icon'
 
 interface MenuItem {
   href: string
@@ -35,7 +36,7 @@ export default function MenuCustomizeSheet({ open, onOpenChange, items, onOrderC
           <p className="text-xs text-muted-foreground mb-3">用 ↑↓ 调整顺序，关闭后自动保存</p>
           {items.map((item, i) => (
             <div key={item.href} className="flex items-center gap-3 p-3 rounded-xl bg-muted">
-              <span className="text-xl">{item.emoji}</span>
+              <IconTile e={item.emoji} className="size-9 text-base" />
               <span className="flex-1 text-sm font-medium">{item.label}</span>
               <div className="flex gap-1">
                 <button

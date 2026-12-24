@@ -9,6 +9,7 @@ import { getCategoryLabel } from '@/lib/utils/category-i18n'
 import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { useBatchEdit } from '@/lib/contexts/BatchEditContext'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
   const { active, selected, toggleActive } = useBatchEdit()
@@ -77,7 +78,7 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
           onClick={toggleActive}
           className="text-xs text-muted-foreground bg-muted px-3 py-1.5 rounded-lg hover:bg-muted/70 transition-colors"
         >
-          ☑️ 批量编辑
+          <Icon e="☑️" /> 批量编辑
         </button>
       </div>
     )
@@ -95,14 +96,14 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
             onClick={() => setPicking(true)}
             className="text-xs bg-emerald-500 text-white px-3 py-1.5 rounded-lg disabled:opacity-40"
           >
-            🏷️ 改分类
+            <Icon e="🏷️" /> 改分类
           </button>
           <button
             disabled={busy || count === 0}
             onClick={del}
             className="text-xs bg-red-500 text-white px-3 py-1.5 rounded-lg disabled:opacity-40"
           >
-            🗑️ 删除
+            <Icon e="🗑️" /> 删除
           </button>
           <button
             onClick={toggleActive}
@@ -126,8 +127,8 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
                   onClick={() => applyCategory(opt.value)}
                   className="flex flex-col items-center gap-0.5 p-2 rounded-lg text-[10px] bg-muted/40 hover:bg-muted transition-colors disabled:opacity-50"
                 >
-                  <span className="text-xl">{opt.icon}</span>
-                  <span className="leading-tight text-center line-clamp-2">{opt.label}</span>
+                  <IconTile e={opt.icon} className="size-9 text-base" />
+                  <span className="leading-tight text-center line-clamp-2">{ic(opt.label)}</span>
                 </button>
               ))}
             </div>

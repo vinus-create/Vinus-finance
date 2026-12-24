@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import MenuCustomizeSheet from './MenuCustomizeSheet'
 import { useFab } from '@/lib/contexts/FabContext'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 export default function BottomNav() {
   const pathname = usePathname()
@@ -90,25 +91,25 @@ export default function BottomNav() {
                   </SheetTrigger>
                   <SheetContent side="bottom" className="rounded-t-2xl pb-safe">
                     <SheetHeader className="mb-4 flex flex-row items-center justify-between pr-8">
-                      <SheetTitle>Menu</SheetTitle>
+                      <SheetTitle>{t.nav_more}</SheetTitle>
                       <button
                         onClick={() => { setMenuOpen(false); setCustomizeOpen(true) }}
-                        className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1 rounded-lg bg-muted transition-colors"
+                        className="text-xs text-muted-foreground hover:text-foreground px-3 py-2 rounded-lg bg-muted transition-colors"
                       >
-                        ⚙️ 自定义排序
+                        <Icon e="⚙️" /> 自定义排序
                       </button>
                     </SheetHeader>
-                    <div className="grid grid-cols-2 gap-3"
+                    <div className="grid grid-cols-2 gap-3 px-4"
                          style={{ paddingBottom: 'env(safe-area-inset-bottom, 1rem)' }}>
                       {moreItems.map((mi) => (
                         <Link
                           key={mi.href}
                           href={mi.href}
                           onClick={() => setMenuOpen(false)}
-                          className="flex items-center gap-3 p-4 rounded-xl bg-muted active:bg-muted/70 transition-colors"
+                          className="flex items-center gap-3 p-3 rounded-xl bg-muted active:bg-muted/70 transition-colors"
                         >
-                          <span className="text-2xl">{mi.emoji}</span>
-                          <span className="text-sm font-medium">{mi.label}</span>
+                          <IconTile e={mi.emoji} />
+                          <span className="text-sm font-medium">{ic(mi.label)}</span>
                         </Link>
                       ))}
                     </div>
@@ -118,7 +119,7 @@ export default function BottomNav() {
             }
 
             const isActive = item.href ? pathname === item.href || pathname.startsWith(item.href + '/') : false
-            const Icon = item.icon
+            const NavIcon = item.icon
 
             return (
               <Link
@@ -127,12 +128,12 @@ export default function BottomNav() {
                 className="flex flex-col items-center justify-center gap-1 min-w-[3rem] min-h-[2.75rem] px-2"
                 aria-current={isActive ? 'page' : undefined}
               >
-                <Icon
+                <NavIcon
                   className={cn('w-6 h-6', isActive ? 'text-emerald-600' : 'text-muted-foreground')}
                   strokeWidth={isActive ? 2 : 1.5}
                 />
                 <span className={cn('text-[10px]', isActive ? 'text-emerald-600 font-semibold' : 'text-muted-foreground')}>
-                  {item.label}
+                  {ic(item.label)}
                 </span>
               </Link>
             )

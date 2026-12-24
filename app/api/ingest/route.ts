@@ -15,6 +15,7 @@ import { matchTransfersInBatch, normalizeStatementTransfers } from '@/lib/utils/
 import { enrichCategories } from '@/lib/utils/merchant-memory'
 import { applyCategoryRules } from '@/lib/utils/category-rules'
 import type { CandidateAccount } from '@/lib/types/ingest.types'
+import { reconcile, holdingFromTrades } from '@/lib/utils/money'
 
 // ─── POST /api/ingest ─────────────────────────────────────────
 // Accepts multipart/form-data with:
@@ -268,28 +269,19 @@ export async function POST(request: NextRequest) {
         trade_date: t.trade_date,
         notes: t.notes,
       }))
-      await supabase.from('stock_trades').insert(tradeRows)
+      const { error: tradeErr } = await supabase.from('stock_trades').insert(tradeRows)
+      if (tradeErr) return NextResponse.json({ success: false, error: tradeErr.message }, { status: 500 })
 
       // Recalculate holdings per ticker (weighted average cost)
       const tickers = [...new Set(invResult.trades.map(t => t.ticker))]
       for (const ticker of tickers) {
         const { data: allTrades } = await supabase
           .from('stock_trades')
-          .select('trade_type, shares, price_per_share, fees')
+          .select('trade_type, shares, price_per_share, fees, trade_date')
           .eq('user_id', user.id)
           .eq('ticker', ticker)
 
-        let totalShares = 0
-        let totalCost = 0
-        for (const tr of allTrades ?? []) {
-          if (tr.trade_type === 'buy') {
-            totalCost += tr.shares * tr.price_per_share + (tr.fees ?? 0)
-            totalShares += tr.shares
-          } else {
-            totalShares = Math.max(0, totalShares - tr.shares)
-          }
-        }
-        const avgCost = totalShares > 0 ? totalCost / totalShares : 0
+        const { shares: totalShares, avgCost } = holdingFromTrades(allTrades ?? [])
 
         // Upsert holding
         const { data: existing } = await supabase
@@ -417,6 +409,12 @@ export async function POST(request: NextRequest) {
     })
   }
 
+  // Does the statement add up? Checked on the rows as printed, before rules and dedup touch them.
+  const check = type === 'pdf' && stmtAccount && parseResult.accountInfo
+    ? reconcile(parseResult.transactions, stmtAccount, parseResult.accountInfo.opening_balance, parseResult.accountInfo.closing_balance,
+        parseResult.accountInfo.account_type === 'credit_card' || accounts.find(a => a.name === stmtAccount)?.account_type === 'credit_card')
+    : null
+
   // User rules first (explicit intent wins); before dedup, because a rule can turn
   // a row into a transfer and the fingerprint includes the type.
   await applyCategoryRules(supabase, user.id, parseResult.transactions, stmtAccount)
@@ -522,5 +520,6 @@ export async function POST(request: NextRequest) {
     detectedAccount,
     candidateAccount,
     suggestedLedger,
+    reconcile: check,
   })
 }

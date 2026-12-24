@@ -5,6 +5,7 @@ import type { ExpenseCategory } from '@/lib/types/app.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { getExpenseCategoryLabel } from '@/lib/utils/category-i18n'
 import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
+import { IconTile } from '@/components/ui/icon'
 
 interface CategorySpend {
   category: ExpenseCategory
@@ -35,7 +36,7 @@ export default function SpendingBreakdown({ items, total }: Props) {
             <div key={category}>
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-base">{icon}</span>
+                  <IconTile e={icon} className="size-8 rounded-lg text-sm" />
                   <span className="text-sm">{own?.label ?? getExpenseCategoryLabel(category, lang)}</span>
                 </div>
                 <div className="text-right">

@@ -13,7 +13,9 @@ import TransactionSearch from '@/components/transactions/TransactionSearch'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { DATE_LOCALE } from '@/lib/i18n/index'
+import { flow, type FlowRow } from '@/lib/utils/money'
 import { todayMY, nowMY } from '@/lib/utils/date'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   searchParams: Promise<{ month?: string; new?: string; ledger?: string; q?: string }>
@@ -92,8 +94,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
   // couldn't be (no FX rate) stay listed but are excluded here and flagged.
   const isMYR = (t: Record<string, unknown>) => ((t.currency as string | null) ?? 'MYR') === 'MYR'
   const foreignCount = txns?.filter(t => !isMYR(t)).length ?? 0
-  const totalIncome = txns?.filter(t => t.type === 'income' && isMYR(t)).reduce((s, t) => s + Number(t.amount), 0) ?? 0
-  const totalExpense = txns?.filter(t => t.type === 'expense' && isMYR(t)).reduce((s, t) => s + Number(t.amount), 0) ?? 0
+  const { income: totalIncome, expense: totalExpense } = flow((txns ?? []) as unknown as FlowRow[])
 
   // Group by date (use filtered list)
   const groups: Record<string, typeof filtered> = {}
@@ -121,7 +122,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
             download
             className="text-xs text-muted-foreground bg-muted px-2.5 py-1.5 rounded-lg hover:bg-muted/70 transition-colors"
           >
-            {t.export_csv_btn}
+            {ic(t.export_csv_btn)}
           </a>
         }
       />
@@ -149,7 +150,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
                   : 'border-border text-muted-foreground hover:bg-muted'
               }`}
             >
-              {label}
+              {ic(label)}
             </Link>
           )
         })}

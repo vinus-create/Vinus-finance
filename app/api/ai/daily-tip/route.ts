@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getFlashModelText } from '@/lib/ai/gemini'
 import { todayMY, nowMY } from '@/lib/utils/date'
+import { flow } from '@/lib/utils/money'
 
 export const maxDuration = 30
 
@@ -23,8 +24,8 @@ export async function GET(request: NextRequest) {
 
     // Fetch context in parallel
     const [txnsRes, budgetsRes, remindersRes, loansRes] = await Promise.all([
-      supabase.from('transactions').select('type, amount, expense_category, merchant_name, transaction_date')
-        .eq('user_id', userId).gte('transaction_date', start).lte('transaction_date', end).order('transaction_date', { ascending: false }).limit(20),
+      supabase.from('transactions').select('type, amount, currency, income_category, expense_category, merchant_name, transaction_date')
+        .eq('user_id', userId).gte('transaction_date', start).lte('transaction_date', end).order('transaction_date', { ascending: false }),   // whole month: a limit here made the totals wrong
       supabase.from('budgets').select('expense_category, budget_amount')
         .eq('user_id', userId).eq('period_year', year).eq('period_month', month),
       supabase.from('reminders').select('title, amount, due_date')
@@ -40,8 +41,7 @@ export async function GET(request: NextRequest) {
     const reminders = remindersRes.data ?? []
     const loans = loansRes.data ?? []
 
-    const totalExpense = txns.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0)
-    const totalIncome = txns.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0)
+    const { income: totalIncome, expense: totalExpense } = flow(txns)
     const totalBudget = budgets.reduce((s, b) => s + Number(b.budget_amount), 0)
     const totalLoanMonthly = loans.reduce((s, l) => s + Number(l.monthly_payment), 0)
 
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
 - 月度预算：RM ${totalBudget > 0 ? totalBudget.toFixed(2) : '未设定'}
 - 贷款月供：RM ${totalLoanMonthly.toFixed(2)}（${loans.length} 笔贷款）
 - 未来7天到期提醒：${reminders.length > 0 ? reminders.map(r => `${r.title} RM${Number(r.amount ?? 0).toFixed(2)} (${r.due_date})`).join('；') : '无'}
-- 本月最近交易：${txns.slice(0, 5).map(t => `${t.merchant_name ?? t.expense_category} -RM${Number(t.amount).toFixed(2)}`).join('；')}
+- 本月最近交易：${txns.filter(t => t.type !== 'transfer').slice(0, 5).map(t => `${t.merchant_name ?? t.expense_category ?? t.income_category} ${t.type === 'income' ? '+' : '-'}RM${Number(t.amount).toFixed(2)}`).join('；')}
 `.trim()
 
     function cleanTip(raw: string): string {

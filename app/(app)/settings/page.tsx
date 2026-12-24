@@ -13,6 +13,7 @@ import CategoryManager from './CategoryManager'
 import RuleManager from './RuleManager'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { APP_VERSION } from '@/lib/changelog'
+import { Icon } from '@/components/ui/icon'
 
 export default async function SettingsPage() {
   const user = await getCachedUser()
@@ -58,7 +59,7 @@ export default async function SettingsPage() {
         <Card className="border-0 shadow-sm">
           <CardContent className="pt-4 pb-4 space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-              🏷️ 自定义分类
+              <Icon e="🏷️" /> 自定义分类
             </p>
             <CategoryManager />
           </CardContent>
@@ -67,7 +68,7 @@ export default async function SettingsPage() {
         <Card className="border-0 shadow-sm">
           <CardContent className="pt-4 pb-4 space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-              ⚙️ 自动归类规则
+              <Icon e="⚙️" /> 自动归类规则
             </p>
             <RuleManager />
           </CardContent>
@@ -90,7 +91,7 @@ export default async function SettingsPage() {
               href="/settings/changelog"
               className="flex items-center justify-between text-sm hover:text-emerald-600 transition-colors"
             >
-              <span>📋 {t.settings_changelog}</span>
+              <span><Icon e="📋" /> {t.settings_changelog}</span>
               <span className="text-muted-foreground text-xs">›</span>
             </Link>
           </CardContent>

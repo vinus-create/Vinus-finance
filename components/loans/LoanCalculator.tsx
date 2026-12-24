@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { calcByMethod, formatRM, type CalcResult } from '@/lib/utils/loan-math'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { ic } from '@/components/ui/icon'
 
 function ResultCard({ result, isIslamic }: { result: CalcResult; isIslamic: boolean }) {
   const { t } = useLang()
@@ -174,7 +175,7 @@ function CalcForm({ islamicMode }: { islamicMode: boolean }) {
         className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
         onClick={handleCalc}
       >
-        {t.calc_btn}
+        {ic(t.calc_btn)}
       </Button>
 
       {result && <ResultCard result={result} isIslamic={islamicMode} />}
@@ -188,8 +189,8 @@ export default function LoanCalculator() {
     <div className="space-y-4">
       <Tabs defaultValue="konvensional">
         <TabsList className="w-full grid grid-cols-2 mb-4">
-          <TabsTrigger value="konvensional">{t.calc_conventional}</TabsTrigger>
-          <TabsTrigger value="islamik">{t.calc_islamic}</TabsTrigger>
+          <TabsTrigger value="konvensional">{ic(t.calc_conventional)}</TabsTrigger>
+          <TabsTrigger value="islamik">{ic(t.calc_islamic)}</TabsTrigger>
         </TabsList>
         <TabsContent value="konvensional">
           <CalcForm islamicMode={false} />

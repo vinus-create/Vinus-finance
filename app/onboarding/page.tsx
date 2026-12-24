@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 // ── Malaysian states ──────────────────────────────────────────
 const MY_STATES = [
@@ -74,7 +75,7 @@ function ToggleGroup<T extends string>({
               : 'border-border hover:bg-muted text-muted-foreground'
           )}
         >
-          {opt.label}
+          {ic(opt.label)}
         </button>
       ))}
     </div>
@@ -187,7 +188,7 @@ export default function OnboardingPage() {
 
         {/* Step header */}
         <div className="mb-8">
-          <div className="text-5xl mb-3">{info.emoji}</div>
+          <div className="mb-3"><IconTile e={info.emoji} className="size-16 rounded-2xl text-3xl" /></div>
           <h1 className="text-2xl font-bold">{info.title}</h1>
           <p className="text-sm text-muted-foreground mt-1">{info.subtitle}</p>
 
@@ -357,7 +358,7 @@ export default function OnboardingPage() {
               {/* Final skip warning */}
               {showSkipWarning && (
                 <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-700 space-y-2">
-                  <p className="text-sm font-semibold text-amber-800 dark:text-amber-400">⚠️ 跳过后部分功能受限</p>
+                  <p className="text-sm font-semibold text-amber-800 dark:text-amber-400"><Icon e="⚠️" /> 跳过后部分功能受限</p>
                   <p className="text-xs text-amber-700 dark:text-amber-500">
                     没有个人信息，以下功能将无法使用：财运分析、个人财务评估、PCB精确计算、Telegram通知。
                   </p>
@@ -377,7 +378,7 @@ export default function OnboardingPage() {
             disabled={saving || (step === 1 && !fullName.trim())}
             className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white text-base font-semibold"
           >
-            {saving ? '保存中...' : step === TOTAL_STEPS ? '🎉 完成设置' : '下一步 →'}
+            {ic(saving ? '保存中...' : step === TOTAL_STEPS ? '🎉 完成设置' : '下一步 →')}
           </Button>
 
           {step > 1 && (

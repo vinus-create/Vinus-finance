@@ -11,6 +11,7 @@ import { EXPENSE_CATEGORIES } from '@/lib/constants/categories'
 import type { ExpenseCategory } from '@/lib/types/app.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { getExpenseCategoryLabel } from '@/lib/utils/category-i18n'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -27,7 +28,7 @@ export default function SetBudgetSheet({ open, onOpenChange, year, month, initia
   const { t, lang } = useLang()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [category, setCategory] = useState<ExpenseCategory>(initialCategory ?? 'food' as ExpenseCategory)
+  const [category, setCategory] = useState<ExpenseCategory>(initialCategory ?? 'restaurant')
   const [amount, setAmount] = useState(initialAmount ? initialAmount.toFixed(2) : '')
 
   // Show only common categories that make sense to budget
@@ -85,7 +86,7 @@ export default function SetBudgetSheet({ open, onOpenChange, year, month, initia
                       : 'border-border hover:bg-muted'
                   }`}
                 >
-                  <span className="text-lg">{c.icon}</span>
+                  <span className="text-lg">{ic(c.icon)}</span>
                   <span className="text-center leading-tight">{getExpenseCategoryLabel(c.value, lang)}</span>
                 </button>
               ))}
@@ -112,7 +113,7 @@ export default function SetBudgetSheet({ open, onOpenChange, year, month, initia
             onClick={handleSave}
             disabled={saving}
           >
-            {saving ? t.preview_saving : t.form_save_budget}
+            {ic(saving ? t.preview_saving : t.form_save_budget)}
           </Button>
         </div>
       </SheetContent>

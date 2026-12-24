@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getCachedUser } from '@/lib/supabase/get-user'
 import BottomNav from '@/components/layout/BottomNav'
 import { FabProvider } from '@/lib/contexts/FabContext'
+import { IconTile } from '@/components/ui/icon'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCachedUser()
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-background px-6">
         <div className="text-center max-w-sm">
-          <div className="text-4xl mb-4">🚫</div>
+          <div className="mb-4"><IconTile e="🚫" className="size-16 rounded-2xl text-3xl" /></div>
           <h1 className="text-xl font-bold text-foreground mb-2">Account Suspended</h1>
           <p className="text-muted-foreground text-sm">Your account has been suspended. Please contact support for assistance.</p>
         </div>

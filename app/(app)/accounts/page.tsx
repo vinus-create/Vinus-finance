@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import PageHeader from '@/components/layout/PageHeader'
 import AccountsClient from '@/components/accounts/AccountsClient'
 import { getServerTranslations } from '@/lib/i18n/server'
+import { netWorth } from '@/lib/utils/money'
 import type { Account } from '@/lib/types/app.types'
 
 // ─── Run in Supabase SQL editor to activate Accounts module ──
@@ -37,13 +38,15 @@ export default async function AccountsPage() {
 
   const { t } = await getServerTranslations()
 
-  const [accountsRes] = await Promise.all([
+  const [accountsRes, assetsRes, loansRes] = await Promise.all([
     supabase
       .from('accounts')
       .select('*')
       .eq('user_id', user.id)
       .eq('is_active', true)
       .order('created_at', { ascending: true }),
+    supabase.from('user_assets').select('estimated_value').eq('user_id', user.id),
+    supabase.from('loans').select('outstanding_balance').eq('user_id', user.id).eq('is_active', true),
   ])
 
   let accounts = (accountsRes.error ? [] : (accountsRes.data ?? [])) as Account[]
@@ -65,14 +68,7 @@ export default async function AccountsPage() {
       .single()
     if (created) accounts = [created as Account]
   }
-  // Net worth = accounts only. Loans are tracked separately on the Loans page.
-  const assets = accounts
-    .filter(a => a.include_in_net_worth && a.balance >= 0)
-    .reduce((s, a) => s + a.balance, 0)
-  const totalLiabilities = accounts
-    .filter(a => a.include_in_net_worth && a.balance < 0)
-    .reduce((s, a) => s + Math.abs(a.balance), 0)
-  const netWorth = assets - totalLiabilities
+  const worth = netWorth(accounts, assetsRes.data ?? [], loansRes.data ?? [])
 
   return (
     <div>
@@ -80,9 +76,7 @@ export default async function AccountsPage() {
       <Suspense>
         <AccountsClient
           accounts={accounts}
-          netWorth={netWorth}
-          totalAssets={assets}
-          totalLiabilities={totalLiabilities}
+          worth={worth}
         />
       </Suspense>
     </div>

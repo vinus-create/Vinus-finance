@@ -2,20 +2,20 @@
 
 import { Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { CategoryMeta } from '@/lib/constants/categories'
 import { useLang } from '@/lib/i18n/LanguageProvider'
-import { getExpenseCategoryLabel } from '@/lib/utils/category-i18n'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
-  cat: CategoryMeta
+  icon: string
+  label: string
   budgetAmount: number
   spentAmount: number
   onEdit?: () => void
   onDelete?: () => void
 }
 
-export default function BudgetRow({ cat, budgetAmount, spentAmount, onEdit, onDelete }: Props) {
-  const { t, lang } = useLang()
+export default function BudgetRow({ icon, label, budgetAmount, spentAmount, onEdit, onDelete }: Props) {
+  const { t } = useLang()
   const pct = budgetAmount > 0 ? Math.min((spentAmount / budgetAmount) * 100, 100) : 0
   const over = spentAmount > budgetAmount
   const warn = pct >= 80 && !over
@@ -24,8 +24,8 @@ export default function BudgetRow({ cat, budgetAmount, spentAmount, onEdit, onDe
     <div className="space-y-1.5 py-3 border-b border-border last:border-0">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-base">{cat.icon}</span>
-          <p className="text-sm font-medium">{getExpenseCategoryLabel(cat.value, lang)}</p>
+          <span className="text-base">{ic(icon)}</span>
+          <p className="text-sm font-medium">{label}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <div className="text-right">
@@ -56,9 +56,9 @@ export default function BudgetRow({ cat, budgetAmount, spentAmount, onEdit, onDe
         />
       </div>
       <p className={cn('text-xs', over ? 'text-red-500' : 'text-muted-foreground')}>
-        {over
+        {ic(over
           ? `${t.budget_over_by} ${(spentAmount - budgetAmount).toFixed(2)}`
-          : `${Math.round(pct)}${t.budget_pct_used}`}
+          : `${Math.round(pct)}${t.budget_pct_used}`)}
       </p>
     </div>
   )

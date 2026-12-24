@@ -13,6 +13,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import type { Receivable } from '@/lib/types/app.types'
 import { cn } from '@/lib/utils'
 import { todayMY } from '@/lib/utils/date'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   unpaid: Receivable[]
@@ -88,7 +89,7 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
             {item.description && <p className="text-xs text-muted-foreground truncate">{item.description}</p>}
             {item.due_date && !item.is_paid && (
               <p className={cn('text-xs', isOverdue ? 'text-red-500 font-medium' : 'text-muted-foreground')}>
-                {isOverdue ? t.receivable_overdue : `${t.receivable_due}: ${item.due_date}`}
+                {ic(isOverdue ? t.receivable_overdue : `${t.receivable_due}: ${item.due_date}`)}
               </p>
             )}
             {item.is_paid && item.paid_date && (
@@ -157,7 +158,7 @@ export default function ReceivablesClient({ unpaid, paid }: Props) {
             </div>
             {error && <p className="text-xs text-red-500">{error}</p>}
             <Button onClick={handleAdd} disabled={saving} className="w-full bg-amber-500 hover:bg-amber-600 text-white h-11">
-              {saving ? t.loading : t.form_save_receivable}
+              {ic(saving ? t.loading : t.form_save_receivable)}
             </Button>
           </div>
         </SheetContent>

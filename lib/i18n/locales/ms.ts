@@ -436,7 +436,7 @@ export const ms: Translations = {
   digest_last_week: '7 Hari Lepas',
   digest_empty: 'Tiada laporan lagi',
   digest_empty_hint: 'Tekan butang di atas untuk laporan perbelanjaan AI anda.',
-  digest_share_btn: 'Kongsi 😂',
+  digest_share_btn: 'Kongsi',
   // ── Investment Sync ───────────────────────────
   qa_investment: 'Pelaburan',
   parser_investment_hint: 'Muat naik penyata Moomoo, AHAM, atau EPF i-Account',

@@ -2,25 +2,13 @@
 
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 import { useLang } from '@/lib/i18n/LanguageProvider'
-import type { StockHolding } from '@/lib/types/app.types'
-import type { PriceData } from './StocksClient'
 
 const COLORS = ['#10b981', '#6366f1', '#f97316', '#3b82f6', '#ec4899', '#f59e0b', '#8b5cf6', '#14b8a6']
 
-interface Props {
-  holdings: StockHolding[]
-  prices: Record<string, PriceData | null>
-}
-
-export default function PortfolioChart({ holdings, prices }: Props) {
+/** Values in RM, already converted */
+export default function PortfolioChart({ data: all }: { data: Array<{ name: string; value: number }> }) {
   const { t } = useLang()
-
-  const data = holdings
-    .map(h => ({
-      name: h.ticker,
-      value: Math.round((h.shares * (prices[h.ticker]?.price ?? h.avg_cost_price)) * 100) / 100,
-    }))
-    .filter(d => d.value > 0)
+  const data = all.filter(d => d.value > 0)
 
   if (data.length < 2) return null
 
@@ -43,7 +31,7 @@ export default function PortfolioChart({ holdings, prices }: Props) {
           </Pie>
           <Tooltip
             contentStyle={{ fontSize: 11, borderRadius: 8, border: '1px solid hsl(var(--border))' }}
-            formatter={(v) => [`$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 })}`, t.stocks_market_value]}
+            formatter={(v) => [`RM ${Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2 })}`, t.stocks_market_value]}
           />
         </PieChart>
       </ResponsiveContainer>

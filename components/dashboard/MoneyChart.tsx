@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { ic } from '@/components/ui/icon'
 
 export interface MonthMoney { key: string; personal: [number, number]; business: [number, number] }  // [in, out]
 
@@ -26,7 +27,7 @@ export default function MoneyChart({ months, selected }: { months: MonthMoney[];
           {VIEWS.map(([v, label]) => (
             <button key={v} onClick={() => setView(v)} aria-pressed={view === v}
               className={`flex-1 h-9 rounded-md ${view === v ? 'bg-background font-semibold shadow-sm' : 'text-muted-foreground'}`}>
-              {label}
+              {ic(label)}
             </button>
           ))}
         </div>

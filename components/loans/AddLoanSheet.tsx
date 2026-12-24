@@ -11,6 +11,7 @@ import { calcByMethod, calcBalanceAtMonth, advanceMonths } from '@/lib/utils/loa
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Loan } from '@/lib/types/app.types'
 import { todayMY } from '@/lib/utils/date'
+import { Icon, ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -114,9 +115,6 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error(t.err_session)
 
-      const startDate = new Date(form.start_date)
-      const endDate = new Date(startDate)
-      endDate.setMonth(endDate.getMonth() + tenureMonths)
 
       const nextPaymentDateStr = advanceMonths(form.start_date, monthsPaid + 1)
       const remainingMonths = Math.max(0, tenureMonths - monthsPaid)
@@ -134,7 +132,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
         tenure_months: tenureMonths,
         remaining_months: remainingMonths,
         start_date: form.start_date,
-        end_date: endDate.toISOString().slice(0, 10),
+        end_date: advanceMonths(form.start_date, tenureMonths),
         next_payment_date: nextPaymentDateStr,
         is_active: true,
         updated_at: new Date().toISOString(),
@@ -208,7 +206,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
                       : 'border-border hover:bg-muted'
                   }`}
                 >
-                  {lt.label}
+                  {ic(lt.label)}
                 </button>
               ))}
             </div>
@@ -228,7 +226,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
                     onChange={() => set('interest_method', m.value)}
                     className="accent-emerald-500"
                   />
-                  <span className="text-sm">{m.label}</span>
+                  <span className="text-sm">{ic(m.label)}</span>
                   {m.isIslamic && <span className="text-[10px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-full">{t.method_islamic_badge}</span>}
                 </label>
               ))}
@@ -300,7 +298,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
           <div className="p-3 rounded-xl bg-muted">
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <p className="text-sm font-medium">🔔 添加至账单提醒</p>
+                <p className="text-sm font-medium"><Icon e="🔔" /> 添加至账单提醒</p>
                 <p className="text-xs text-muted-foreground">每月还款前 3 天提醒</p>
               </div>
               <button
@@ -319,7 +317,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
             onClick={handleSave}
             disabled={saving}
           >
-            {saving ? t.preview_saving : (isEdit ? t.form_update_loan : t.form_save_loan)}
+            {ic(saving ? t.preview_saving : (isEdit ? t.form_update_loan : t.form_save_loan))}
           </Button>
         </div>
       </SheetContent>

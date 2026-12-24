@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import type { IngestMeta } from '@/lib/types/ingest.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   onParsed: (transactions: ParsedTransaction[], detectedAccount?: null, meta?: IngestMeta | null) => void
@@ -55,7 +56,7 @@ export default function ReceiptParser({ onParsed }: Props) {
       const res = await fetch('/api/ingest', { method: 'POST', body: fd })
       const data = await res.json()
       if (res.status === 409 && data.error === 'duplicate_file') {
-        throw new Error('⚠️ 这张收据已经导入过了（相同照片）。')
+        throw new Error('这张收据已经导入过了（相同照片）。')
       }
       if (!data.success) throw new Error(data.error ?? t.err_parse_failed)
       onParsed(data.transactions, null, {
@@ -102,7 +103,7 @@ export default function ReceiptParser({ onParsed }: Props) {
           onClick={() => inputRef.current?.click()}
           className="w-full h-36 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-2 text-muted-foreground active:bg-muted transition-colors"
         >
-          <span className="text-3xl">📷</span>
+          <IconTile e="📷" className="size-12 text-2xl" />
           <span className="text-sm font-medium">{t.parser_receipt_select}</span>
           <span className="text-xs">{t.parser_receipt_formats}</span>
         </button>
@@ -116,7 +117,7 @@ export default function ReceiptParser({ onParsed }: Props) {
           onClick={handleParse}
           disabled={loading}
         >
-          {loading ? t.parser_analysing_receipt : t.parser_analyse_receipt}
+          {ic(loading ? t.parser_analysing_receipt : t.parser_analyse_receipt)}
         </Button>
       )}
     </div>

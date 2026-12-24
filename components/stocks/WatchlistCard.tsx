@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { StockWatchlist } from '@/lib/types/app.types'
 import type { PriceData } from './StocksClient'
+import { Icon, ic } from '@/components/ui/icon'
 
 interface Props {
   item: StockWatchlist
@@ -63,7 +64,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
           {item.target_price && (
             <p className={`text-xs mt-0.5 ${nearTarget ? 'text-orange-500 font-semibold' : 'text-blue-500'}`}>
               {t.stocks_target_price}: ${item.target_price}
-              {nearTarget && ' ⚡'}
+              {ic(nearTarget && ' ⚡')}
             </p>
           )}
         </div>
@@ -93,7 +94,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
               disabled={deleting}
               className="flex-1 text-xs py-1.5 rounded-lg bg-red-500 text-white"
             >
-              ⚠️ {t.confirm}
+              <Icon e="⚠️" /> {t.confirm}
             </button>
             <button
               onClick={() => setConfirmDelete(false)}
@@ -107,7 +108,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
             onClick={() => setConfirmDelete(true)}
             className="flex-1 text-xs py-1.5 rounded-lg border border-border text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
           >
-            🗑️ {t.delete}
+            <Icon e="🗑️" /> {t.delete}
           </button>
         )}
       </div>

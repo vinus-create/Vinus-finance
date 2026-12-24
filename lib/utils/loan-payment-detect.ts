@@ -35,14 +35,29 @@ interface LoanLite {
   interest_method: string
 }
 
-function matchesLoan(t: InsertedTxnLite, loan: LoanLite): boolean {
-  const withinTolerance =
-    Math.abs(t.amount - loan.monthly_payment) / loan.monthly_payment <= AMOUNT_TOLERANCE
-  if (withinTolerance) return true
-  // fallback: row explicitly names the loan / lender
+/** How early an instalment may be paid and still count for the next due date. */
+const EARLY_DAYS = 20
+
+/**
+ * Which loan does this row pay? next_payment_date is the anchor: whatever was due
+ * before it is already inside outstanding_balance, so an older row (an old
+ * statement, or one already typed in by hand) must not lower the loan again.
+ * A row that names a loan or lender belongs to that loan, never to another one
+ * that happens to have a similar instalment.
+ */
+export function pickLoan<L extends Pick<LoanLite, 'name' | 'lender_name' | 'monthly_payment' | 'next_payment_date'>>(
+  t: Pick<InsertedTxnLite, 'amount' | 'transaction_date' | 'description' | 'merchant_name'>, loans: L[],
+): L | null {
   const hay = `${t.description ?? ''} ${t.merchant_name ?? ''}`.toLowerCase()
-  const names = [loan.name, loan.lender_name ?? ''].map(s => s.toLowerCase()).filter(s => s.length >= 4)
-  return names.some(n => hay.includes(n)) && t.amount <= loan.outstanding_balance + loan.monthly_payment
+  const named = loans.filter(l => [l.name, l.lender_name ?? ''].some(n => n.trim().length >= 4 && hay.includes(n.trim().toLowerCase())))
+  const off = (l: L) => Math.abs(t.amount - l.monthly_payment) / l.monthly_payment
+  const due = (l: L) => {
+    if (!l.next_payment_date) return true
+    const from = new Date(Date.parse(l.next_payment_date) - EARLY_DAYS * 86_400_000).toISOString().slice(0, 10)
+    return t.transaction_date >= from
+  }
+  return (named.length ? named.filter(l => t.amount >= l.monthly_payment / 2) : loans.filter(l => off(l) <= AMOUNT_TOLERANCE))
+    .filter(due).sort((a, b) => off(a) - off(b))[0] ?? null
 }
 
 /**
@@ -58,6 +73,7 @@ export async function detectAndRecordLoanPayments(
   inserted: InsertedTxnLite[],
 ): Promise<number> {
   const candidates = inserted.filter(t => t.type === 'expense' && t.expense_category === 'loan_repayment')
+    .sort((a, b) => a.transaction_date.localeCompare(b.transaction_date))
   if (candidates.length === 0) return 0
 
   const { data: loanRows } = await supabase
@@ -70,10 +86,7 @@ export async function detectAndRecordLoanPayments(
 
   let recorded = 0
   for (const t of candidates) {
-    // Prefer the loan whose installment is closest to the row amount
-    const loan = loans
-      .filter(l => matchesLoan(t, l))
-      .sort((a, b) => Math.abs(t.amount - a.monthly_payment) - Math.abs(t.amount - b.monthly_payment))[0]
+    const loan = pickLoan(t, loans)
     if (!loan) continue
 
     const split = calcPaymentSplit(
@@ -96,18 +109,22 @@ export async function detectAndRecordLoanPayments(
     })
     if (payErr) continue // duplicate transaction_id or other constraint — skip silently
 
+    // a part payment lowers the balance but does not settle the month
+    const full = t.amount >= loan.monthly_payment * (1 - AMOUNT_TOLERANCE)
+    const remaining = Math.max(0, (loan.remaining_months ?? loan.tenure_months) - (full ? 1 : 0))
+    const nextDate = full ? advanceMonths(loan.next_payment_date ?? loan.start_date, 1) : loan.next_payment_date
     await supabase.from('loans').update({
       outstanding_balance: balanceAfter,
-      remaining_months: Math.max(0, (loan.remaining_months ?? loan.tenure_months) - 1),
-      next_payment_date: advanceMonths(loan.next_payment_date ?? loan.start_date, 1),
+      remaining_months: remaining,
+      next_payment_date: nextDate,
       is_active: balanceAfter > 0,
       updated_at: new Date().toISOString(),
     }).eq('id', loan.id)
 
     // keep the in-memory copy current in case one import has several installments
     loan.outstanding_balance = balanceAfter
-    loan.remaining_months = Math.max(0, (loan.remaining_months ?? loan.tenure_months) - 1)
-    loan.next_payment_date = advanceMonths(loan.next_payment_date ?? loan.start_date, 1)
+    loan.remaining_months = remaining
+    loan.next_payment_date = nextDate
     recorded++
   }
   return recorded

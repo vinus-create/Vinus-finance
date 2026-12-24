@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { Icon } from '@/components/ui/icon'
 
 type PushState = 'unsupported' | 'denied' | 'subscribed' | 'unsubscribed' | 'loading'
 
@@ -100,7 +101,7 @@ export default function NotificationSettings() {
       <div className="flex items-center justify-between">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-base">🔔</span>
+            <span className="text-base"><Icon e="🔔" /></span>
             <p className="text-sm font-medium">{t.settings_push_title}</p>
             {pushState !== 'loading' && (
               <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-muted ${cfg.color}`}>
@@ -135,7 +136,7 @@ export default function NotificationSettings() {
 
       {/* Email — shows configured email */}
       <div className="flex items-start gap-2">
-        <span className="text-base mt-0.5">📧</span>
+        <span className="text-base mt-0.5"><Icon e="📧" /></span>
         <div>
           <p className="text-sm font-medium">{t.settings_email_title}</p>
           <p className="text-xs text-muted-foreground">{t.settings_email_desc}</p>

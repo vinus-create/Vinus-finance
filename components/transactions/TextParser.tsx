@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   onParsed: (transactions: ParsedTransaction[]) => void
@@ -49,7 +50,7 @@ export default function TextParser({ onParsed }: Props) {
         onClick={handleParse}
         disabled={!text.trim() || loading}
       >
-        {loading ? t.parser_analysing : t.parser_analyse}
+        {ic(loading ? t.parser_analysing : t.parser_analyse)}
       </Button>
     </div>
   )

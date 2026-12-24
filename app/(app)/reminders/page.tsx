@@ -7,6 +7,7 @@ import RemindersClient from '@/components/reminders/RemindersClient'
 import type { Reminder } from '@/lib/types/app.types'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
+import { Icon } from '@/components/ui/icon'
 
 export default async function RemindersPage() {
   const user = await getCachedUser()
@@ -46,7 +47,7 @@ export default async function RemindersPage() {
               {overdue.length > 0 && (
                 <section>
                   <p className="text-xs font-semibold text-red-500 uppercase tracking-wide mb-2">
-                    ⚠️ {t.reminders_overdue} ({overdue.length})
+                    <Icon e="⚠️" /> {t.reminders_overdue} ({overdue.length})
                   </p>
                   <div className="space-y-2">
                     {overdue.map(r => <ReminderCard key={r.id} reminder={r} />)}

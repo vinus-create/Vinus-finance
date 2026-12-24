@@ -3,9 +3,10 @@ import { getCachedUser } from '@/lib/supabase/get-user'
 import { redirect, notFound } from 'next/navigation'
 import PageHeader from '@/components/layout/PageHeader'
 import TransactionRow from '@/components/transactions/TransactionRow'
+import AccountTile from '@/components/accounts/AccountTile'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
-import { ACCOUNT_TYPE_CONFIG } from '@/lib/constants/accounts'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -75,7 +76,6 @@ export default async function AccountDetailPage({ params }: Props) {
     return acc
   }, {})
 
-  const cfg = ACCOUNT_TYPE_CONFIG[account.account_type as keyof typeof ACCOUNT_TYPE_CONFIG]
   const isNegative = account.balance < 0
   // A credit card's negative balance is money owed — label it as such
   // instead of showing a "−" under the word 余额.
@@ -89,12 +89,7 @@ export default async function AccountDetailPage({ params }: Props) {
       {/* Account summary card */}
       <div className="mx-4 mt-4 p-4 rounded-2xl bg-card border border-border">
         <div className="flex items-center gap-3 mb-3">
-          <div
-            className="w-10 h-10 rounded-full flex items-center justify-center text-xl shrink-0"
-            style={{ backgroundColor: `${cfg?.color ?? '#888'}20` }}
-          >
-            {cfg?.emoji ?? '🏦'}
-          </div>
+          <AccountTile name={`${account.name} ${account.institution ?? ''}`} type={account.account_type} />
           <div>
             <p className="text-sm font-semibold">{account.name}</p>
             <p className="text-xs text-muted-foreground">
@@ -126,7 +121,7 @@ export default async function AccountDetailPage({ params }: Props) {
               return (
                 <div key={monthKey}>
                   <div className="flex items-center justify-between mb-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{label}</p>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{ic(label)}</p>
                     <p className={`text-xs font-semibold ${monthTotal >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                       {monthTotal >= 0 ? '+' : ''}RM {monthTotal.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
                     </p>

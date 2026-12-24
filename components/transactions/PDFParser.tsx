@@ -6,6 +6,7 @@ import type { ParsedTransaction } from '@/lib/ai/parser'
 import type { IngestMeta } from '@/lib/types/ingest.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import BatchImport from './BatchImport'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 export interface DetectedAccount {
   id: string
@@ -84,7 +85,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
       if (!res.ok) throw new Error(data.error ?? '删除旧批次失败')
       setDupBatch(null)
       if (thenReparse) await handleParse()
-      else setError(`✅ 旧批次已删除（${data.deletedTransactions} 笔交易已移除），可重新提取。`)
+      else setError(`旧批次已删除（${data.deletedTransactions} 笔交易已移除），可重新提取。`)
     } catch (err) {
       setError(err instanceof Error ? err.message : t.err_unknown)
     } finally {
@@ -105,7 +106,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
       const data = await res.json()
       if (res.status === 409 && data.error === 'duplicate_file') {
         setDupBatch(data.duplicateBatch ?? null)
-        throw new Error('⚠️ 这份对账单已经导入过了（文件内容相同）。')
+        throw new Error('这份对账单已经导入过了（文件内容相同）。')
       }
       if (!data.success) throw new Error(data.error ?? t.err_parse_failed)
       const acct: DetectedAccount | null = data.detectedAccount ?? null
@@ -116,6 +117,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
         suspected: data.suspected ?? [],
         candidateAccount: data.candidateAccount ?? null,
         suggestedLedger: data.suggestedLedger ?? null,
+        reconcile: data.reconcile ?? null,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : t.err_unknown)
@@ -168,7 +170,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
             </div>
           ) : (
             <div className="flex items-center gap-3 p-3 rounded-xl bg-muted mb-2">
-              <span className="text-2xl shrink-0">📄</span>
+              <IconTile e="📄" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{file.name}</p>
                 <p className="text-xs text-muted-foreground">
@@ -192,7 +194,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
             onClick={() => fileInputRef.current?.click()}
             className="h-28 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-1.5 text-muted-foreground active:bg-muted transition-colors"
           >
-            <span className="text-2xl">📂</span>
+            <IconTile e="📂" />
             <span className="text-xs font-medium text-center leading-tight">{t.parser_pdf_select}</span>
             <span className="text-[11px]">可一次选多份</span>
           </button>
@@ -200,7 +202,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
             onClick={() => cameraInputRef.current?.click()}
             className="h-28 rounded-xl border-2 border-dashed border-border flex flex-col items-center justify-center gap-1.5 text-muted-foreground active:bg-muted transition-colors"
           >
-            <span className="text-2xl">📷</span>
+            <IconTile e="📷" />
             <span className="text-xs font-medium">{t.parser_pdf_camera}</span>
           </button>
         </div>
@@ -217,10 +219,10 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
             ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400'
             : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
         }`}>
-          <span className="text-base">🏦</span>
+          <span className="text-base"><Icon e="🏦" /></span>
           <div>
             <p className="font-semibold">
-              {detectedAccount.was_created ? '✨ New account created' : '✓ Linked to account'}
+              {ic(detectedAccount.was_created ? '✨ New account created' : '✓ Linked to account')}
             </p>
             <p className="opacity-80">
               {detectedAccount.name}
@@ -248,14 +250,14 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
               onClick={() => deleteOldBatch(false)}
               disabled={loading}
             >
-              🗑️ 仅删除旧批次
+              <Icon e="🗑️" /> 仅删除旧批次
             </Button>
             <Button
               className="h-9 text-xs bg-amber-500 text-white hover:bg-amber-600"
               onClick={() => deleteOldBatch(true)}
               disabled={loading}
             >
-              🔄 替换（删除并重新导入）
+              <Icon e="🔄" /> 替换（删除并重新导入）
             </Button>
           </div>
         </div>
@@ -267,7 +269,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
           onClick={handleParse}
           disabled={loading}
         >
-          {loading ? t.parser_extracting : t.parser_extract}
+          {ic(loading ? t.parser_extracting : t.parser_extract)}
         </Button>
       )}
     </div>

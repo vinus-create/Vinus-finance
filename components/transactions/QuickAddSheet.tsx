@@ -20,6 +20,7 @@ import type { DetectedAccount } from './PDFParser'
 import type { IngestMeta } from '@/lib/types/ingest.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { useRouter } from 'next/navigation'
+import { Icon } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -85,27 +86,27 @@ export default function QuickAddSheet({ open, onOpenChange, defaultTab = 'text' 
           <Tabs defaultValue={defaultTab} className="px-4 pb-4 mt-2">
             <TabsList className="w-full grid grid-cols-6 mb-4 !h-auto p-1">
               <TabsTrigger value="text" className="text-xs py-2 flex-col gap-0.5 h-auto">
-                <span>✍️</span>
+                <span><Icon e="✍️" /></span>
                 <span>{t.qa_text}</span>
               </TabsTrigger>
               <TabsTrigger value="voice" className="text-xs py-2 flex-col gap-0.5 h-auto">
-                <span>🎤</span>
+                <span><Icon e="🎤" /></span>
                 <span>{t.qa_voice}</span>
               </TabsTrigger>
               <TabsTrigger value="receipt" className="text-xs py-2 flex-col gap-0.5 h-auto">
-                <span>📷</span>
+                <span><Icon e="📷" /></span>
                 <span>{t.qa_receipt}</span>
               </TabsTrigger>
               <TabsTrigger value="pdf" className="text-xs py-2 flex-col gap-0.5 h-auto">
-                <span>📄</span>
+                <span><Icon e="📄" /></span>
                 <span>{t.qa_pdf}</span>
               </TabsTrigger>
               <TabsTrigger value="investment" className="text-xs py-2 flex-col gap-0.5 h-auto">
-                <span>📈</span>
+                <span><Icon e="📈" /></span>
                 <span>{t.qa_investment}</span>
               </TabsTrigger>
               <TabsTrigger value="transfer" className="text-xs py-2 flex-col gap-0.5 h-auto">
-                <span>↔️</span>
+                <span><Icon e="↔️" /></span>
                 <span>转账</span>
               </TabsTrigger>
             </TabsList>

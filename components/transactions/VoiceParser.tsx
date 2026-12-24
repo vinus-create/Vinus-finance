@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   onParsed: (transactions: ParsedTransaction[]) => void
@@ -118,7 +119,7 @@ export default function VoiceParser({ onParsed }: Props) {
   if (!supported) {
     return (
       <div className="py-10 text-center text-muted-foreground text-sm space-y-2">
-        <p className="text-4xl">🎤</p>
+        <p className=""><IconTile e="🎤" className="size-16 rounded-2xl text-3xl" /></p>
         <p>{t.qa_voice_unsupported}</p>
         <p className="text-xs">{t.qa_voice_browser_hint}</p>
       </div>
@@ -149,20 +150,20 @@ export default function VoiceParser({ onParsed }: Props) {
                 : 'bg-emerald-500 shadow-emerald-500/30 active:scale-95'
             )}
           >
-            {analysing ? '⏳' : recording ? '⏹' : '🎤'}
+            {ic(analysing ? '⏳' : recording ? '⏹' : '🎤')}
           </button>
         </div>
 
         {/* Status text */}
         <p className="text-sm text-center text-muted-foreground">
-          {analysing
+          {ic(analysing
             ? t.parser_analysing
             : recording
             ? <span className="flex items-center gap-1.5 font-mono text-red-500">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />
                 {formatSeconds(elapsed)} / {formatSeconds(MAX_SECONDS)}
               </span>
-            : t.qa_voice_tap}
+            : t.qa_voice_tap)}
         </p>
       </div>
 
@@ -172,8 +173,8 @@ export default function VoiceParser({ onParsed }: Props) {
           <p className="font-medium text-foreground">{t.qa_voice_examples_title}</p>
           <p>🇲🇾 &ldquo;Tadi beli mcd, lapan ringgit lima puluh&rdquo;</p>
           <p>🇨🇳 &ldquo;刚才买 grab food 二十块&rdquo;</p>
-          <p>🌏 &ldquo;Paid tol RM4.20 just now lah&rdquo;</p>
-          <p>🗣️ &ldquo;Gaji masuk, tiga ribu lima ratus&rdquo;</p>
+          <p><Icon e="🌏" /> &ldquo;Paid tol RM4.20 just now lah&rdquo;</p>
+          <p><Icon e="🗣️" /> &ldquo;Gaji masuk, tiga ribu lima ratus&rdquo;</p>
         </div>
       )}
 

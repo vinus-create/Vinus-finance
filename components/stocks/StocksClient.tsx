@@ -11,6 +11,7 @@ import AddHoldingSheet from './AddHoldingSheet'
 import WatchlistCard from './WatchlistCard'
 import AddWatchlistSheet from './AddWatchlistSheet'
 import EmptyState from '@/components/ui/EmptyState'
+import { ic } from '@/components/ui/icon'
 
 export interface PriceData {
   price: number
@@ -32,6 +33,7 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
   const { setFabAction } = useFab()
   const [tab, setTab] = useState<Tab>('portfolio')
   const [prices, setPrices] = useState<Record<string, PriceData | null>>({})
+  const [fx, setFx] = useState<Record<string, number | null>>({ MYR: 1 })
   const [loadingPrices, setLoadingPrices] = useState(false)
   const [addHoldingOpen, setAddHoldingOpen] = useState(false)
   const [editHolding, setEditHolding] = useState<StockHolding | undefined>()
@@ -60,9 +62,12 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
     if (allTickers.length === 0) return
     setLoadingPrices(true)
     try {
-      const res = await fetch(`/api/stocks/price?tickers=${allTickers.join(',')}`)
+      const currencies = [...new Set(holdings.map(h => h.currency))]
+      const res = await fetch(`/api/stocks/price?tickers=${encodeURIComponent(allTickers.join(','))}&currencies=${currencies.join(',')}`)
       const data = await res.json()
-      setPrices(data)
+      if (!res.ok) return
+      setPrices(data.prices)
+      setFx({ ...data.fx, MYR: 1 })
     } catch {
       // silently ignore — price is optional
     } finally {
@@ -73,14 +78,24 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchPrices() }, [])
 
-  // Portfolio summary
-  const totalCost = holdings.reduce((s, h) => s + h.shares * h.avg_cost_price, 0)
-  const totalValue = holdings.reduce((s, h) => {
-    const p = prices[h.ticker]
-    return s + h.shares * (p?.price ?? h.avg_cost_price)
-  }, 0)
+  // Portfolio summary in RM. A holding whose exchange rate is unknown stays out of
+  // the total and is named, instead of being added as if USD 1 were RM 1.
+  const rows = holdings.map(h => {
+    const quote = prices[h.ticker]
+    const rate = fx[h.currency.toUpperCase()] ?? null
+    const quoteRate = quote ? fx[quote.currency.toUpperCase()] ?? null : null
+    const price = !quote ? h.avg_cost_price
+      : quote.currency.toUpperCase() === h.currency.toUpperCase() ? quote.price
+      : rate && quoteRate ? quote.price * quoteRate / rate : h.avg_cost_price
+    return { h, rate, price }
+  })
+  const known = rows.filter(r => r.rate !== null)
+  const unknown = [...new Set(rows.filter(r => r.rate === null).map(r => r.h.currency))]
+  const totalCost = known.reduce((s, { h, rate }) => s + h.shares * h.avg_cost_price * rate!, 0)
+  const totalValue = known.reduce((s, { h, rate, price }) => s + h.shares * price * rate!, 0)
   const totalGain = totalValue - totalCost
   const totalGainPct = totalCost > 0 ? (totalGain / totalCost) * 100 : 0
+  const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'portfolio', label: t.stocks_portfolio_tab },
@@ -97,7 +112,7 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
             <div>
               <p className="text-xs text-muted-foreground">{t.stocks_total_value}</p>
               <p className="text-2xl font-bold">
-                ${totalValue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {rm(totalValue)}
               </p>
             </div>
             <button
@@ -112,12 +127,12 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
           <div className="grid grid-cols-3 gap-2">
             <div>
               <p className="text-[10px] text-muted-foreground">{t.stocks_total_cost}</p>
-              <p className="text-xs font-semibold">${totalCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
+              <p className="text-xs font-semibold">{rm(totalCost)}</p>
             </div>
             <div>
               <p className="text-[10px] text-muted-foreground">{t.stocks_total_gain}</p>
               <p className={`text-xs font-semibold ${totalGain >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                {totalGain >= 0 ? '+' : ''}${totalGain.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {totalGain >= 0 ? '+' : '−'}{rm(Math.abs(totalGain))}
               </p>
             </div>
             <div>
@@ -127,6 +142,9 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
               </p>
             </div>
           </div>
+          <p className="mt-3 text-[11px] text-muted-foreground">
+            {unknown.length > 0 ? `${unknown.join('、')} 汇率还没拿到，这些没算进总数。` : '外币已按今天的汇率换成 RM。'}净资产按「户口」余额算，这里不会重复加。
+          </p>
         </div>
       )}
 
@@ -142,7 +160,7 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
                 : 'bg-muted text-muted-foreground hover:bg-muted/70'
             }`}
           >
-            {label}
+            {ic(label)}
           </button>
         ))}
       </div>
@@ -155,12 +173,14 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
           holdings.length === 0
             ? <EmptyState emoji="📈" title={t.stocks_empty} body={t.stocks_empty_hint} />
             : <>
-                <PortfolioChart holdings={holdings} prices={prices} />
-                {holdings.map(h => (
+                <PortfolioChart data={known.map(({ h, rate, price }) => ({ name: h.ticker, value: Math.round(h.shares * price * rate! * 100) / 100 }))} />
+                {rows.map(({ h, price, rate }) => (
                   <HoldingCard
                     key={h.id}
                     holding={h}
                     priceData={prices[h.ticker] ?? null}
+                    currentPrice={price}
+                    rateToRM={h.currency === 'MYR' ? null : rate}
                     onEdit={() => { setEditHolding(h); setAddHoldingOpen(true) }}
                   />
                 ))}
@@ -194,12 +214,12 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
                       <div>
                         <p className="text-sm font-semibold">{trade.ticker}</p>
                         <p className="text-xs text-muted-foreground">
-                          {trade.shares} {t.stocks_shares} @ ${trade.price_per_share.toFixed(2)}
+                          {trade.shares} {t.stocks_shares} @ {trade.price_per_share.toFixed(2)}
                         </p>
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-semibold">${trade.total_amount.toFixed(2)}</p>
+                      <p className="text-sm font-semibold">{trade.total_amount.toFixed(2)}</p>
                       <p className="text-xs text-muted-foreground">{trade.trade_date}</p>
                     </div>
                   </div>

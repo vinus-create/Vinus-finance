@@ -11,6 +11,8 @@ import EmptyState from '@/components/ui/EmptyState'
 import { EXPENSE_CATEGORY_MAP } from '@/lib/constants/categories'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { ExpenseCategory } from '@/lib/types/app.types'
+import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
+import { getExpenseCategoryLabel } from '@/lib/utils/category-i18n'
 import { useFabAction } from '@/lib/hooks/useFabAction'
 
 interface BudgetItem {
@@ -26,22 +28,22 @@ interface Props {
   budgetList: BudgetItem[]
 }
 
-export default function BudgetsClient({ year, month, budgetList: initial }: Props) {
+export default function BudgetsClient({ year, month, budgetList: budgets }: Props) {
   const router = useRouter()
-  const { t } = useLang()
-  const [budgets, setBudgets] = useState<BudgetItem[]>(initial)
+  const { t, lang } = useLang()
+  const customCats = useCustomCategories('expense')
   const [addOpen, setAddOpen] = useState(false)
   const [editItem, setEditItem] = useState<BudgetItem | null>(null)
   useFabAction(() => { setEditItem(null); setAddOpen(true) })
 
   async function handleDelete(item: BudgetItem) {
-    if (!confirm(`删除「${item.category}」预算？`)) return
+    if (!confirm(`删除「${customCats.find(c => c.slug === item.category)?.label ?? getExpenseCategoryLabel(item.category, lang)}」预算？`)) return
     try {
       const supabase = createClient()
       const { error } = await supabase.from('budgets').delete().eq('id', item.id)
       if (error) throw error
-      setBudgets(prev => prev.filter(b => b.id !== item.id))
       toast.success('预算已删除')
+      router.refresh()
     } catch {
       toast.error('删除失败')
     }
@@ -73,17 +75,18 @@ export default function BudgetsClient({ year, month, budgetList: initial }: Prop
           <Card className="border-0 shadow-sm">
             <CardContent className="p-4">
               {budgets.map(b => {
-                const cat = EXPENSE_CATEGORY_MAP[b.category]
-                return cat ? (
+                const own = customCats.find(c => c.slug === b.category)
+                return (
                   <BudgetRow
                     key={b.category}
-                    cat={cat}
+                    icon={EXPENSE_CATEGORY_MAP[b.category]?.icon ?? own?.icon ?? '🏷️'}
+                    label={own?.label ?? getExpenseCategoryLabel(b.category, lang)}
                     budgetAmount={b.budgetAmount}
                     spentAmount={b.spentAmount}
                     onEdit={() => handleEdit(b)}
                     onDelete={() => handleDelete(b)}
                   />
-                ) : null
+                )
               })}
             </CardContent>
           </Card>
@@ -91,6 +94,7 @@ export default function BudgetsClient({ year, month, budgetList: initial }: Prop
       </div>
 
       <SetBudgetSheet
+        key={editItem?.id ?? 'new'}
         open={addOpen}
         onOpenChange={handleSheetClose}
         year={year}

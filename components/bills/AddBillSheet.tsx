@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
+import { todayMY, nowMY } from '@/lib/utils/date'
 import { toast } from 'sonner'
 import type { Account } from '@/lib/types/app.types'
+import { Icon, ic, IconTile } from '@/components/ui/icon'
 
 const BILL_PRESETS = [
   { emoji: '💡', name: 'TNB (Electricity)', category: 'electricity_tnb' },
@@ -131,26 +133,33 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: P
 
       // Sync reminder if toggled on
       if (autoRemind && billId) {
-        const now = new Date()
-        const year = now.getFullYear()
-        const month = now.getMonth() + 1
-        const lastDay = new Date(year, month, 0).getDate()
-        const clampedDay = Math.min(day, lastDay)
-        const dueDate = `${year}-${String(month).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`
+        const { year, month } = nowMY()
+        const onDay = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}-${String(Math.min(day, new Date(y, m, 0).getDate())).padStart(2, '0')}`
+        const thisMonth = onDay(year, month)
+        const dueDate = thisMonth >= todayMY() ? thisMonth : month === 12 ? onDay(year + 1, 1) : onDay(year, month + 1)
 
-        // Upsert reminder (delete old + insert new on edit, just insert on create)
-        await supabase.from('reminders').insert({
-          user_id: user.id,
-          title: name.trim(),
-          amount: amt,
-          currency: 'MYR',
-          due_date: dueDate,
-          frequency: 'monthly',
-          status: 'active',
-          notify_push: true,
-          notify_email: false,
-          days_before: 3,
-        })
+        // Reminders repeat monthly or yearly. A bill paid every 2, 3 or 6 months keeps a
+        // monthly reminder with the monthly share, so the 30-day outlook sets money aside for it.
+        const yearly = frequencyMonths === 12
+        const reminder = { title: name.trim(), amount: yearly ? amt * 12 : amt, frequency: yearly ? 'yearly' : 'monthly', updated_at: new Date().toISOString() }
+
+        // Editing changes the reminder that is already there instead of adding a second one
+        const { data: old } = editing
+          ? await supabase.from('reminders').select('id').eq('user_id', user.id).eq('status', 'active').eq('title', editing.name).limit(1)
+          : { data: [] }
+        const { error: remErr } = old?.length
+          ? await supabase.from('reminders').update({ ...reminder, ...(editing?.due_day !== day && { due_date: dueDate }) }).eq('id', old[0].id)
+          : await supabase.from('reminders').insert({
+              ...reminder,
+              user_id: user.id,
+              currency: 'MYR',
+              due_date: dueDate,
+              status: 'active',
+              notify_push: true,
+              notify_email: false,
+              days_before: 3,
+            })
+        if (remErr) toast.error('账单已保存，但提醒没有设好')
       }
 
       toast.success(editing ? '账单已更新' : '账单已添加')
@@ -186,7 +195,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: P
                         : 'border-border hover:bg-muted'
                     }`}
                   >
-                    <span>{p.emoji}</span>
+                    <span>{ic(p.emoji)}</span>
                     <span>{p.name}</span>
                   </button>
                 ))}
@@ -198,12 +207,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: P
           <div className="flex gap-2">
             <div className="w-16 space-y-1.5">
               <Label className="text-xs text-muted-foreground">图标</Label>
-              <Input
-                className="h-11 text-2xl text-center"
-                value={emoji}
-                onChange={e => setEmoji(e.target.value)}
-                maxLength={2}
-              />
+              <IconTile e={emoji} className="size-11 text-xl" />
             </div>
             <div className="flex-1 space-y-1.5">
               <Label className="text-xs text-muted-foreground">账单名称</Label>
@@ -292,7 +296,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: P
           <div className="space-y-3 p-3 rounded-xl bg-muted">
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <p className="text-sm font-medium">🔔 添加至账单提醒</p>
+                <p className="text-sm font-medium"><Icon e="🔔" /> 添加至账单提醒</p>
                 <p className="text-xs text-muted-foreground">到期前 3 天提醒</p>
               </div>
               <button
@@ -307,7 +311,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: P
           {/* Auto-deduct account */}
           <div className="space-y-2 p-3 rounded-xl bg-muted">
             <div>
-              <p className="text-sm font-medium">💳 自动扣户口（选填）</p>
+              <p className="text-sm font-medium"><Icon e="💳" /> 自动扣户口（选填）</p>
               <p className="text-xs text-muted-foreground">选择扣款户口后，在账单列表可一键扣除</p>
             </div>
             {accounts.length > 0 ? (
@@ -344,7 +348,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing }: P
             onClick={handleSave}
             disabled={saving || !name.trim() || !amount}
           >
-            {saving ? '保存中...' : editing ? '更新账单' : '✅ 添加账单'}
+            {ic(saving ? '保存中...' : editing ? '更新账单' : '✅ 添加账单')}
           </Button>
         </div>
       </SheetContent>

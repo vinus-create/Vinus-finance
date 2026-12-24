@@ -436,7 +436,7 @@ export const zh: Translations = {
   digest_last_week: '过去7天',
   digest_empty: '暂无分析报告',
   digest_empty_hint: '点击上方按钮获取您的 AI 消费分析。',
-  digest_share_btn: '分享 😂',
+  digest_share_btn: '分享',
   // ── Investment Sync ───────────────────────────
   qa_investment: '投资',
   parser_investment_hint: '上传 Moomoo、AHAM 或 EPF i-Account PDF 对账单',

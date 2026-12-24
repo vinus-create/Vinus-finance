@@ -7,9 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
+import { AccountDot } from '@/components/accounts/AccountTile'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { ACCOUNT_TYPE_CONFIG, MY_INSTITUTIONS } from '@/lib/constants/accounts'
 import type { Account, AccountType } from '@/lib/types/app.types'
+import { Icon, ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -201,7 +203,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
                         : 'border-border hover:bg-muted'
                     }`}
                   >
-                    <span>{cfg.emoji}</span>
+                    <span>{ic(cfg.emoji)}</span>
                     <span className="truncate">{typeLabel[type]}</span>
                   </button>
                 )
@@ -227,7 +229,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
                         : 'border-border bg-muted hover:bg-muted/70'
                     }`}
                   >
-                    {inst.emoji} {inst.name}
+                    <AccountDot name={inst.name} type={inst.type} /> {inst.name}
                   </button>
                 ))}
               </div>
@@ -280,7 +282,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
           {form.account_type === 'credit_card' && (
             <div className="space-y-3">
               <p className="text-[10px] text-muted-foreground bg-muted px-3 py-2 rounded-lg">
-                💡 如欠款请填负数余额，例如 -2500
+                <Icon e="💡" /> 如欠款请填负数余额，例如 -2500
               </p>
 
               {/* Due date */}
@@ -301,7 +303,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
               {parseFloat(form.balance || '0') < 0 && form.due_day && (
                 <label className="flex items-center justify-between p-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 cursor-pointer">
                   <div>
-                    <p className="text-sm font-medium">🔔 添加至账单提醒</p>
+                    <p className="text-sm font-medium"><Icon e="🔔" /> 添加至账单提醒</p>
                     <p className="text-xs text-muted-foreground">
                       每月 {form.due_day} 日前 3 天提醒还款 RM {Math.abs(parseFloat(form.balance || '0')).toFixed(2)}
                     </p>
@@ -335,7 +337,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
             onClick={handleSave}
             disabled={saving}
           >
-            {saving ? t.preview_saving : (isEdit ? t.form_update_account : t.form_save_account)}
+            {ic(saving ? t.preview_saving : (isEdit ? t.form_update_account : t.form_save_account))}
           </Button>
         </div>
       </SheetContent>

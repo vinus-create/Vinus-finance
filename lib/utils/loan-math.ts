@@ -246,7 +246,6 @@ export function calcEarlySettlement(
       const totalInterest = round2(monthlyPayment * n - principalAmount)
       // Rule of 78: rebate = totalInterest × r(r+1) / n(n+1)
       const rebate = round2(totalInterest * (r * (r + 1)) / (n * (n + 1)))
-      const remainingInterest = round2(monthlyPayment * r - outstandingBalance)
       const settlementAmount = round2(Math.max(outstandingBalance, monthlyPayment * r - rebate))
       const interestSaved = round2(Math.max(0, rebate))
       return {
@@ -304,6 +303,26 @@ export function calcBalanceAtMonth(
     default:
       return round2(Math.max(0, principalAmount - (principalAmount / tenureMonths) * paid))
   }
+}
+
+/** Instalments whose due date has come (today included) but which nobody recorded. */
+export function instalmentsDue(nextDate: string | null, remaining: number | null, today: string): number {
+  if (!nextDate) return 0
+  let n = 0
+  while (n < (remaining ?? 0) && advanceMonths(nextDate, n) <= today) n++
+  return n
+}
+
+/** Principal still owed after `n` more normal instalments. */
+export function balanceAfter(
+  loan: { outstanding_balance: number; principal_amount: number; interest_rate: number; monthly_payment: number; tenure_months: number; interest_method: string },
+  n: number,
+): number {
+  let balance = Number(loan.outstanding_balance)
+  for (let i = 0; i < n; i++) {
+    balance = round2(Math.max(0, balance - calcPaymentSplit(balance, loan.principal_amount, loan.interest_rate, loan.monthly_payment, loan.tenure_months, loan.interest_method).principal))
+  }
+  return balance
 }
 
 /** Advance a YYYY-MM-DD date by N months, preserving the day-of-month.

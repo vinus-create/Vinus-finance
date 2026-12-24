@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
-import { ACCOUNT_TYPE_CONFIG } from '@/lib/constants/accounts'
+import AccountTile from './AccountTile'
 import type { Account } from '@/lib/types/app.types'
+import { Icon } from '@/components/ui/icon'
 
 interface Props {
   account: Account
@@ -18,8 +19,6 @@ export default function AccountCard({ account, onEdit }: Props) {
   const router = useRouter()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
-
-  const cfg = ACCOUNT_TYPE_CONFIG[account.account_type]
 
   async function handleDelete() {
     if (!confirmDelete) { setConfirmDelete(true); return }
@@ -50,12 +49,7 @@ export default function AccountCard({ account, onEdit }: Props) {
     >
       {/* Left: icon + info */}
       <div className="flex items-center gap-3 flex-1 min-w-0">
-        <div
-          className="w-10 h-10 rounded-full flex items-center justify-center text-lg shrink-0"
-          style={{ backgroundColor: `${cfg.color}20` }}
-        >
-          <span>{cfg.emoji}</span>
-        </div>
+        <AccountTile name={`${account.name} ${account.institution ?? ''}`} type={account.account_type} />
         <div className="min-w-0">
           <p className="text-sm font-semibold truncate">{account.name}</p>
           <p className="text-xs text-muted-foreground truncate">
@@ -74,7 +68,7 @@ export default function AccountCard({ account, onEdit }: Props) {
             {isNegative ? '-' : ''}RM {Math.abs(account.balance).toLocaleString('en-MY', { minimumFractionDigits: 2 })}
           </p>
           {!account.include_in_net_worth && (
-            <p className="text-[9px] text-muted-foreground">excl. net worth</p>
+            <p className="text-[10px] text-muted-foreground">不算进净资产</p>
           )}
         </div>
 
@@ -82,10 +76,10 @@ export default function AccountCard({ account, onEdit }: Props) {
         <div className="flex items-center gap-1 ml-1" onClick={e => e.stopPropagation()}>
           <button
             onClick={onEdit}
-            className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground"
+            className="size-9 flex items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground"
             aria-label={t.form_edit_account}
           >
-            ✏️
+            <Icon e="✏️" />
           </button>
           {confirmDelete ? (
             <>
@@ -106,10 +100,10 @@ export default function AccountCard({ account, onEdit }: Props) {
           ) : (
             <button
               onClick={() => setConfirmDelete(true)}
-              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors text-red-400"
+              className="size-9 flex items-center justify-center rounded-full hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors text-muted-foreground"
               aria-label={t.delete}
             >
-              🗑️
+              <Icon e="🗑️" />
             </button>
           )}
         </div>

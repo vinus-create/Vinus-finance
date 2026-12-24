@@ -11,6 +11,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import type { UserAsset, UserAssetType } from '@/lib/types/app.types'
 import { cn } from '@/lib/utils'
 import { useFabAction } from '@/lib/hooks/useFabAction'
+import { IconTile, ic } from '@/components/ui/icon'
 
 const ASSET_TYPES: { value: UserAssetType; labelKey: string; emoji: string }[] = [
   { value: 'property',   labelKey: 'asset_type_property',  emoji: '🏠' },
@@ -146,7 +147,7 @@ export default function AssetsClient({ assets }: Props) {
                 <button key={value} onClick={() => setAssetType(value)}
                   className={cn('flex flex-col items-center gap-1 p-2.5 rounded-xl border text-xs transition-colors',
                     assetType === value ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30 text-blue-700' : 'border-border hover:bg-muted')}>
-                  <span className="text-xl">{emoji}</span>
+                  <IconTile e={emoji} className="size-9 text-base" />
                   <span>{(t[labelKey as keyof typeof t] as string).replace(/^[^\s]+ /, '')}</span>
                 </button>
               ))}
@@ -178,7 +179,7 @@ export default function AssetsClient({ assets }: Props) {
 
           {error && <p className="text-xs text-red-500">{error}</p>}
           <Button onClick={handleSave} disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700 text-white h-11">
-            {saving ? t.loading : t.form_save_asset}
+            {ic(saving ? t.loading : t.form_save_asset)}
           </Button>
         </div>
       </SheetContent>
@@ -194,7 +195,7 @@ export default function AssetsClient({ assets }: Props) {
           <div key={group.type} className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                {group.emoji} {group.label.replace(/^[^\s]+ /, '')}
+                {ic(group.emoji)} {group.label.replace(/^[^\s]+ /, '')}
               </p>
               <p className="text-xs font-semibold text-blue-600">
                 RM {group.items.reduce((s, a) => s + a.estimated_value, 0).toLocaleString('en-MY', { minimumFractionDigits: 0 })}

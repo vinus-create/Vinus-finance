@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
+import { Icon } from '@/components/ui/icon'
 
 interface Payment {
   installment: number
@@ -104,13 +105,13 @@ export default function TaxPayments({ year }: Props) {
           onClick={() => setTab('pcb')}
           className={`flex-1 py-2.5 font-medium transition-colors ${tab === 'pcb' ? 'bg-blue-500 text-white' : 'hover:bg-muted'}`}
         >
-          📋 PCB（每月扣税）
+          <Icon e="📋" /> PCB（每月扣税）
         </button>
         <button
           onClick={() => setTab('cp500')}
           className={`flex-1 py-2.5 font-medium transition-colors ${tab === 'cp500' ? 'bg-purple-500 text-white' : 'hover:bg-muted'}`}
         >
-          📄 CP500（分期缴税）
+          <Icon e="📄" /> CP500（分期缴税）
         </button>
       </div>
 

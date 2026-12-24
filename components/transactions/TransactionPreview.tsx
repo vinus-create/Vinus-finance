@@ -11,14 +11,17 @@ import { cn } from '@/lib/utils'
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import type { Account, LedgerType, ExpenseCategory, IncomeCategory } from '@/lib/types/app.types'
 import type { IngestMeta, IngestSaveRequest, SaveTransactionRow } from '@/lib/types/ingest.types'
+import { AccountDot } from '@/components/accounts/AccountTile'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { getCategoryLabel } from '@/lib/utils/category-i18n'
 import type { LangCode } from '@/lib/i18n'
 import SuccessCelebration from '@/components/ui/SuccessCelebration'
 import type { DetectedAccount } from './PDFParser'
+import StatementCheck from './StatementCheck'
 import { todayMY } from '@/lib/utils/date'
 import { pickAccount } from '@/lib/utils/account-alias'
 import { onAccount } from '@/lib/utils/statement-rows'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   transactions: ParsedTransaction[]
@@ -56,11 +59,6 @@ function getTxnLabel(txn: ParsedTransaction, fallback: string, lang: LangCode, c
   if (!slug) return fallback
   if (builtinMeta(slug, txn.type)) return getCategoryLabel(slug, txn.type, lang)
   return custom.find(c => c.slug === slug)?.label ?? slug
-}
-
-function accountEmoji(type: Account['account_type']): string {
-  const map: Record<string, string> = { bank: '🏦', ewallet: '💳', investment: '📈', cash: '💵', credit_card: '💳', other: '🏧' }
-  return map[type] ?? '🏦'
 }
 
 export default function TransactionPreview({ transactions, detectedAccount, ingestMeta, onDiscard, onSaved }: Props) {
@@ -285,10 +283,10 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
             ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400'
             : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
         }`}>
-          <span className="text-base">🏦</span>
+          <span className="text-base"><Icon e="🏦" /></span>
           <div>
             <p className="font-semibold">
-              {detectedAccount.was_created ? '✨ New account created' : '✓ Linked to account'}
+              {ic(detectedAccount.was_created ? '✨ New account created' : '✓ Linked to account')}
             </p>
             <p className="opacity-80">
               {detectedAccount.name}
@@ -311,9 +309,9 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
               : 'bg-muted text-muted-foreground'
           }`}
         >
-          <span className="text-base">{createCandidate ? '✅' : '⬜'}</span>
+          <span className="text-base">{ic(createCandidate ? '✅' : '⬜')}</span>
           <div>
-            <p className="font-semibold">✨ 自动创建户口：{ingestMeta.candidateAccount.suggested_name}</p>
+            <p className="font-semibold"><Icon e="✨" /> 自动创建户口：{ingestMeta.candidateAccount.suggested_name}</p>
             {unknownBank && <p className="text-amber-600">没认出是哪家银行 —— 建议不要新建，直接在下面「户口」里选你的户口</p>}
             <p className="opacity-80">
               {ingestMeta.candidateAccount.last4 && `••••${ingestMeta.candidateAccount.last4} · `}
@@ -325,6 +323,8 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         </button>
       )}
 
+      <StatementCheck check={ingestMeta?.reconcile} />
+
       {/* Personal / Business ledger toggle */}
       <div className="flex items-center gap-2">
         <span className="text-[11px] text-muted-foreground font-medium">{t.ledger_label}:</span>
@@ -332,7 +332,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
           {(['personal', 'business'] as LedgerType[]).map(l => (
             <button key={l} onClick={() => setGlobalLedger(l)}
               className={`px-3 py-1.5 transition-colors ${globalLedger === l ? 'bg-emerald-500 text-white font-semibold' : 'bg-background text-muted-foreground hover:bg-muted'}`}>
-              {l === 'personal' ? `👤 ${t.ledger_personal}` : `🏪 ${t.ledger_business}`}
+              {ic(l === 'personal' ? `👤 ${t.ledger_personal}` : `🏪 ${t.ledger_business}`)}
             </button>
           ))}
         </div>
@@ -349,7 +349,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                   globalAccount === acct.name
                     ? 'bg-emerald-500 border-emerald-500 text-white'
                     : 'border-border hover:bg-muted'}`}>
-                <span>{accountEmoji(acct.account_type)}</span>
+                <AccountDot name={acct.name} type={acct.account_type} />
                 <span>{acct.name}</span>
               </button>
             ))}
@@ -371,11 +371,11 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
             <Card key={origIdx} className="bg-muted border-0 overflow-hidden">
               <CardContent className="p-0">
                 <div className="p-3 flex items-start gap-2">
-                  <span className="text-xl leading-none mt-0.5 shrink-0">{getTxnIcon(txn, customCats)}</span>
+                  <IconTile e={getTxnIcon(txn, customCats)} className="size-9 text-base" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">
-                      {txn.confidence < 0.6 && <span title="AI 解析置信度低，请核对" className="mr-1">⚠️</span>}
-                      {txn.is_duplicate_override && <span title="疑似重复 — 已强制导入" className="mr-1 text-amber-500">🔁</span>}
+                      {txn.confidence < 0.6 && <span title="AI 解析置信度低，请核对" className="mr-1"><Icon e="⚠️" /></span>}
+                      {txn.is_duplicate_override && <span title="疑似重复 — 已强制导入" className="mr-1 text-amber-500"><Icon e="🔁" /></span>}
                       {txn.merchant_name || txn.description || t.txn_unnamed}
                     </p>
                     <p className="text-xs text-muted-foreground">{getTxnLabel(txn, t.preview_transfer, lang, customCats)} • {txn.type === 'transfer'
@@ -386,10 +386,10 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                       const creating = (!detectedAccount && createCandidate) ? ingestMeta?.candidateAccount?.suggested_name : null
                       const known = (n?: string | null) => !n || n === creating || accounts.some(a => a.name === n)
                       if (txn.type === 'transfer' && !known(txn.to_account_name)) return (
-                        <p className="text-[10px] text-amber-600">⚠️ 「{txn.to_account_name}」不是你的户口，保存会新建它 —— 如果是付给别人的钱，请改成「支出」</p>
+                        <p className="text-[10px] text-amber-600"><Icon e="⚠️" /> 「{txn.to_account_name}」不是你的户口，保存会新建它 —— 如果是付给别人的钱，请改成「支出」</p>
                       )
                       if (!known(acctName)) return (
-                        <p className="text-[10px] text-amber-600">⚠️ 「{acctName}」不是你启用中的户口，保存会新建它 —— 点「编辑」可改成已有户口</p>
+                        <p className="text-[10px] text-amber-600"><Icon e="⚠️" /> 「{acctName}」不是你启用中的户口，保存会新建它 —— 点「编辑」可改成已有户口</p>
                       )
                       return null
                     })()}
@@ -404,7 +404,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                     </button>
                     <button onClick={() => removeRow(origIdx)} title="不导入这笔"
                       className="text-sm text-muted-foreground hover:text-red-500 px-1 py-1 leading-none">
-                      🗑️
+                      <Icon e="🗑️" />
                     </button>
                   </div>
                 </div>
@@ -420,7 +420,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                             income_category: tp === 'income' ? (txn.income_category ?? 'other_income') : null,
                           })}
                           className={`py-1.5 text-xs rounded-lg border transition-colors ${txn.type === tp ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-muted'}`}>
-                          {tp === 'expense' ? t.preview_type_expense : tp === 'income' ? t.preview_type_income : t.preview_type_transfer}
+                          {ic(tp === 'expense' ? t.preview_type_expense : tp === 'income' ? t.preview_type_income : t.preview_type_transfer)}
                         </button>
                       ))}
                     </div>
@@ -457,8 +457,8 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                                 currentCat === opt.value ? 'bg-emerald-500 text-white' : 'bg-background hover:bg-muted'
                               )}
                             >
-                              <span className="text-xl">{opt.icon}</span>
-                              <span className="leading-tight text-center line-clamp-2">{opt.label}</span>
+                              <IconTile e={opt.icon} className="size-9 text-base" />
+                              <span className="leading-tight text-center line-clamp-2">{ic(opt.label)}</span>
                             </button>
                           ))}
                         </div>
@@ -480,7 +480,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                             className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-full border transition-colors ${
                               txn.account_name === acct.name && !showCustomInput[origIdx]
                                 ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-muted'}`}>
-                            <span>{accountEmoji(acct.account_type)}</span>
+                            <AccountDot name={acct.name} type={acct.account_type} />
                             <span>{acct.name}</span>
                           </button>
                         ))}
@@ -509,7 +509,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                             <button key={acct.id} onClick={() => update(origIdx, { to_account_name: acct.name })}
                               className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-full border transition-colors ${
                                 txn.to_account_name === acct.name ? 'bg-blue-500 border-blue-500 text-white' : 'border-border hover:bg-muted'}`}>
-                              <span>{accountEmoji(acct.account_type)}</span>
+                              <AccountDot name={acct.name} type={acct.account_type} />
                               <span>{acct.name}</span>
                             </button>
                           ))}
@@ -531,13 +531,13 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
       {skipped.length > 0 && (
         <div className="space-y-1.5">
           <p className="text-[11px] font-semibold text-amber-600">
-            ⚠️ {skipped.length} 笔疑似重复（已自动跳过 — 点击可强制导入）
+            <Icon e="⚠️" /> {skipped.length} 笔疑似重复（已自动跳过 — 点击可强制导入）
           </p>
           <div className="space-y-1.5 max-h-[22dvh] overflow-y-auto pr-0.5">
             {skipped.map((txn, i) => (
               <button key={i} onClick={() => includeSkipped(i)}
                 className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-muted/60 opacity-60 hover:opacity-100 text-left transition-opacity">
-                <span className="text-base shrink-0">{txn.certain ? '🔒' : '🔁'}</span>
+                <span className="text-base shrink-0">{ic(txn.certain ? '🔒' : '🔁')}</span>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-medium truncate line-through">{txn.merchant_name || txn.description || t.txn_unnamed}</p>
                   <p className="text-[10px] text-muted-foreground">
@@ -555,7 +555,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
 
       <Button className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
         onClick={handleSave} disabled={saving || valid.length === 0}>
-        {saving ? t.preview_saving : `💾 ${saveLabel}`}
+        {ic(saving ? t.preview_saving : `💾 ${saveLabel}`)}
       </Button>
 
       <Button variant="ghost" className="w-full" onClick={onDiscard} disabled={saving}>

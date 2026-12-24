@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import PageHeader from '@/components/layout/PageHeader'
 import BillsClient from '@/components/bills/BillsClient'
+import { Icon, IconTile } from '@/components/ui/icon'
 
 export default async function BillsPage() {
   const user = await getCachedUser()
@@ -49,12 +50,12 @@ export default async function BillsPage() {
           </p>
           <div className="grid grid-cols-2 gap-3 pt-1 border-t border-border">
             <div>
-              <p className="text-[10px] text-muted-foreground">🧾 账单</p>
+              <p className="text-[10px] text-muted-foreground"><Icon e="🧾" /> 账单</p>
               <p className="text-sm font-semibold">RM {totalBills.toFixed(2)}</p>
               <p className="text-[10px] text-muted-foreground">{(bills ?? []).length} 项</p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground">🏦 贷款月供</p>
+              <p className="text-[10px] text-muted-foreground"><Icon e="🏦" /> 贷款月供</p>
               <p className="text-sm font-semibold">RM {totalLoans.toFixed(2)}</p>
               <p className="text-[10px] text-muted-foreground">{(loans ?? []).length} 笔</p>
             </div>
@@ -74,7 +75,7 @@ export default async function BillsPage() {
             <div className="space-y-2">
               {(loans ?? []).map(loan => (
                 <div key={loan.id} className="flex items-center gap-3 p-4 rounded-2xl bg-card border border-border">
-                  <span className="text-2xl shrink-0">{LOAN_EMOJI[loan.loan_type] ?? '🏦'}</span>
+                  <IconTile e={LOAN_EMOJI[loan.loan_type] ?? '🏦'} />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold truncate">{loan.name}</p>
                     <p className="text-xs text-muted-foreground">{loan.lender_name ?? '—'}</p>

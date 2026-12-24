@@ -3,6 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction } from '@/lib/ai/parser'
 import { safeEqual, telegramWebhookSecret } from '@/lib/utils/webhook-auth'
 import { todayMY, nowMY } from '@/lib/utils/date'
+import { flow } from '@/lib/utils/money'
+import { encodeTxn, decodeTxn } from '@/lib/utils/telegram-callback'
 
 // Allow function to run up to 60s (Vercel default = 10s, kills slow voice parsing)
 export const maxDuration = 60
@@ -91,49 +93,12 @@ async function downloadFile(url: string): Promise<{ base64: string }> {
   }
 }
 
-// Encode transaction for callback_data — MUST fit in 64 bytes total
-// (Telegram hard limit; exceeding it causes the sendMessage to silently fail)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function encodeTxn(txn: any): string {
-  const t = txn.type[0] // 'e' | 'i' | 't'
-  const a = Number(txn.amount).toFixed(2)
-  // Use first 3 chars of category as a short code; full category re-derived on save
-  const cat = (txn.expense_category || txn.income_category || 'oth').slice(0, 12)
-  // Aggressively truncate name to 12 chars (most important info is amount + category)
-  const name = (txn.merchant_name || txn.description || '').slice(0, 12).replace(/\|/g, '')
-  // Date as MM-DD only — year always current
-  const d = txn.transaction_date.slice(5)
-  // Single char for ledger / tax
-  const lt = `${(txn.ledger || 'p')[0]}${txn.is_tax_deductible ? '1' : '0'}`
-  // Final shape (max ~40 bytes): save|e|5.00|grocery|Fried Chicke|06-01|p0
-  return `${t}|${a}|${cat}|${name}|${d}|${lt}`
-}
-
-// Decode the compact callback data back into a transaction row
-function decodeTxn(data: string): {
-  type: 'expense' | 'income' | 'transfer'
-  amount: number
-  category: string
-  name: string
-  date: string
-  ledger: 'personal' | 'business'
-  isTax: boolean
-} {
-  const parts = data.split('|')
-  const typeChar = parts[0] || 'e'
-  const type = typeChar === 'i' ? 'income' : typeChar === 't' ? 'transfer' : 'expense'
-  const amount = parseFloat(parts[1] || '0')
-  const category = parts[2] || 'other_expense'
-  const name = parts[3] || ''
-  const mmdd = parts[4] || ''
-  // Malaysia date: the server is UTC, so before 08:00 MYT this used to book yesterday
-  const year = nowMY().year
-  const date = mmdd ? `${year}-${mmdd}` : todayMY()
-  const lt = parts[5] || 'p0'
-  const ledger = lt[0] === 'b' ? 'business' : 'personal'
-  const isTax = lt[1] === '1'
-  return { type, amount, category, name, date, ledger, isTax }
-}
+const toButton = (txn: any) => encodeTxn({
+  type: txn.type, amount: Number(txn.amount), category: txn.expense_category || txn.income_category || '',
+  name: txn.merchant_name || txn.description || '', date: txn.transaction_date,
+  ledger: txn.ledger === 'business' ? 'business' : 'personal', isTax: txn.is_tax_deductible === true,
+})
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function formatPreview(txn: any): string {
@@ -182,7 +147,11 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
-      const decoded = decodeTxn(cbData.replace('save|', ''))
+      const decoded = decodeTxn(cbData.replace('save|', ''), nowMY().year)
+      if (!decoded) {
+        await editMsg(chatId, msgId, '❌ This button is broken, please send the receipt again')
+        return NextResponse.json({ ok: true })
+      }
 
       const row: Record<string, unknown> = {
         user_id: profile.id,
@@ -196,8 +165,8 @@ export async function POST(request: NextRequest) {
         ledger: decoded.ledger,
         is_tax_deductible: decoded.isTax,
       }
-      if (decoded.type === 'expense') row.expense_category = decoded.category
-      else if (decoded.type === 'income') row.income_category = decoded.category
+      if (decoded.type === 'expense') row.expense_category = decoded.category || 'other_expense'
+      else if (decoded.type === 'income') row.income_category = decoded.category || 'other_income'
 
       const { error } = await supabase.from('transactions').insert(row)
       if (error) {
@@ -301,14 +270,13 @@ export async function POST(request: NextRequest) {
 
     // ── /report ──────────────────────────────────────────────────
     } else if (text === '/report') {
-      const since = new Date(); since.setDate(since.getDate() - 7)
-      const { data: txns } = await supabase.from('transactions').select('type, amount')
-        .eq('user_id', userId).gte('transaction_date', since.toISOString().slice(0, 10))
-      const income = (txns ?? []).filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0)
-      const expense = (txns ?? []).filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0)
+      const since = todayMY(-7)
+      const { data: txns } = await supabase.from('transactions').select('type, amount, currency, income_category')
+        .eq('user_id', userId).gte('transaction_date', since)
+      const { income, expense } = flow(txns ?? [])
       const net = income - expense
       await sendMsg(chatId,
-        `📊 *Last 7 days*\n\n💰 Income: RM${income.toFixed(2)}\n💸 Expenses: RM${expense.toFixed(2)}\n📈 Net: ${net >= 0 ? '+' : ''}RM${net.toFixed(2)}\n📝 ${(txns ?? []).length} transactions\n\n[View full →](https://vinus-finance.vercel.app/transactions)`
+        `📊 *Last 7 days*\n\n💰 Income: RM${income.toFixed(2)}\n💸 Expenses: RM${expense.toFixed(2)}\n📈 Net: ${net >= 0 ? '+' : ''}RM${net.toFixed(2)}\n📝 ${(txns ?? []).length} transactions\n\n[View full →](https://finance.vinustore.com.my/transactions)`
       )
 
     // ── /help ────────────────────────────────────────────────────
@@ -341,7 +309,7 @@ export async function POST(request: NextRequest) {
         const result = await parseImageTransaction(base64, 'image/jpeg')
         if (result.success && result.transactions.length > 0) {
           const txn = result.transactions[0]
-          const sent = await sendConfirm(chatId, formatPreview(txn), encodeTxn(txn))
+          const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn))
           if (!sent) {
             // Fallback: save directly if button send failed
             await saveTxn(supabase, userId, txn)
@@ -366,7 +334,7 @@ export async function POST(request: NextRequest) {
         const result = await parseVoiceAudioTransaction(base64, 'audio/ogg')
         if (result.success && result.transactions.length > 0) {
           const txn = result.transactions[0]
-          const sent = await sendConfirm(chatId, formatPreview(txn), encodeTxn(txn))
+          const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn))
           if (!sent) {
             // Fallback: save directly if button send failed
             await saveTxn(supabase, userId, txn)
@@ -401,7 +369,7 @@ async function saveTxn(supabase: any, userId: string, txn: any) {
     transaction_date: txn.transaction_date, account_name: txn.account_name || 'Cash',
     ledger: txn.ledger || 'personal', is_tax_deductible: txn.is_tax_deductible,
   })
-  if (error) console.error('[TG saveTxn]', error)
+  if (error) throw new Error(error.message)   // the caller answers "something went wrong" instead of "Saved"
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

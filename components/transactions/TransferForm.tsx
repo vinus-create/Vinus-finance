@@ -4,14 +4,11 @@ import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AccountDot } from '@/components/accounts/AccountTile'
 import { createClient } from '@/lib/supabase/client'
 import type { Account } from '@/lib/types/app.types'
 import { todayMY } from '@/lib/utils/date'
-
-function accountEmoji(type: Account['account_type']): string {
-  const map: Record<string, string> = { bank: '🏦', ewallet: '💳', investment: '📈', cash: '💵', credit_card: '💳', other: '🏧' }
-  return map[type] ?? '🏦'
-}
+import { IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   onSaved: () => void
@@ -92,7 +89,7 @@ export default function TransferForm({ onSaved }: Props) {
   if (accounts.length < 2) {
     return (
       <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-        <p className="text-2xl mb-2">🏦</p>
+        <p className="mb-2"><IconTile e="🏦" /></p>
         <p>需要至少 2 个户口才能转账</p>
         <p className="text-xs mt-1">请先在「户口」页面添加户口</p>
       </div>
@@ -119,7 +116,7 @@ export default function TransferForm({ onSaved }: Props) {
                     : 'border-border hover:bg-muted'
                 }`}
               >
-                <span>{accountEmoji(acct.account_type)}</span>
+                <AccountDot name={acct.name} type={acct.account_type} />
                 <span className="truncate">{acct.name}</span>
               </button>
             ))}
@@ -145,7 +142,7 @@ export default function TransferForm({ onSaved }: Props) {
                     : 'border-border hover:bg-muted'
                 }`}
               >
-                <span>{accountEmoji(acct.account_type)}</span>
+                <AccountDot name={acct.name} type={acct.account_type} />
                 <span className="truncate">{acct.name}</span>
               </button>
             ))}
@@ -216,7 +213,7 @@ export default function TransferForm({ onSaved }: Props) {
         onClick={handleSave}
         disabled={saving || !fromAccount || !toAccount || !amount}
       >
-        {saving ? '保存中...' : '↔️ 确认转账'}
+        {ic(saving ? '保存中...' : '↔️ 确认转账')}
       </Button>
     </div>
   )

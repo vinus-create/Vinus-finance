@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { todayMY } from '@/lib/utils/date'
+import { Icon } from '@/components/ui/icon'
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -71,7 +72,7 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
           onClick={() => setCustomizing(v => !v)}
           className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 px-2.5 py-1 rounded-lg bg-muted transition-colors"
         >
-          ⚙️ {customizing ? '完成' : '自定义'}
+          <Icon e="⚙️" /> {customizing ? '完成' : '自定义'}
         </button>
       </div>
 
@@ -96,7 +97,7 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
       {settings.fixed_expenses && (
         <Link href="/bills" className="block p-4 rounded-2xl bg-card border border-border hover:bg-muted/50 transition-colors">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">🧾 每月固定支出</p>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Icon e="🧾" /> 每月固定支出</p>
             <span className="text-xs text-muted-foreground">→</span>
           </div>
           <p className="text-2xl font-bold text-red-500">RM {totalFixed.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</p>
@@ -111,7 +112,7 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
       {settings.budget && totalBudget > 0 && (
         <Link href="/budgets" className="block p-4 rounded-2xl bg-card border border-border hover:bg-muted/50 transition-colors">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">📊 月度预算</p>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Icon e="📊" /> 月度预算</p>
             <span className="text-xs text-muted-foreground">→</span>
           </div>
           <div className="flex items-end justify-between">
@@ -137,7 +138,7 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
       {/* Widget 3: Projection */}
       {settings.projection && (totalFixed > 0 || totalBudget > 0) && (
         <div className="p-4 rounded-2xl bg-card border border-border">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">📈 本月总预计支出</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2"><Icon e="📈" /> 本月总预计支出</p>
           <p className="text-xl font-bold">
             RM {projMin.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
             {totalBudget > 0 && (
@@ -237,7 +238,7 @@ function AiTipWidget({ userId }: { userId: string }) {
   return (
     <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border border-emerald-200/50 dark:border-emerald-800/50">
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">🤖 AI 今日理财建议</p>
+        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide"><Icon e="🤖" /> AI 今日理财建议</p>
         <button
           onClick={handleRefresh}
           disabled={!canRefresh}

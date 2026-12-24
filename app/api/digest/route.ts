@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { buildWeeklyDigestPrompt } from '@/lib/ai/prompts'
 import { getFlashModel } from '@/lib/ai/gemini'
+import { flow } from '@/lib/utils/money'
 
 // POST /api/digest — generate AI spending roast for the last 7 days
 export async function POST(request: NextRequest) {
@@ -16,15 +17,13 @@ export async function POST(request: NextRequest) {
 
   const { data: txns } = await supabase
     .from('transactions')
-    .select('type, amount, expense_category, income_category, merchant_name, description, transaction_date, ledger')
+    .select('type, amount, currency, expense_category, income_category, merchant_name, description, transaction_date, ledger')
     .eq('user_id', user.id)
     .gte('transaction_date', sinceStr)
     .order('transaction_date', { ascending: false })
-    .limit(100)
 
   const transactions = txns ?? []
-  const totalIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0)
-  const totalExpense = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0)
+  const { income: totalIncome, expense: totalExpense } = flow(transactions)
 
   // Find top expense category
   const catSpend: Record<string, number> = {}
@@ -41,7 +40,7 @@ export async function POST(request: NextRequest) {
     const model = await getFlashModel()
     // Override response mime type for plain text
     const genModel = model
-    const prompt = buildWeeklyDigestPrompt(transactions, totalIncome, totalExpense, topCategory, topCategoryAmount)
+    const prompt = buildWeeklyDigestPrompt(transactions.slice(0, 100), totalIncome, totalExpense, topCategory, topCategoryAmount)
     const result = await genModel.generateContent({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { responseMimeType: 'text/plain', temperature: 0.85 },

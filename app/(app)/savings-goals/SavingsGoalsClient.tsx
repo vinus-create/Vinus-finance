@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
 import { useFabAction } from '@/lib/hooks/useFabAction'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Input } from '@/components/ui/input'
@@ -13,6 +14,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import type { SavingsGoal } from '@/lib/types/app.types'
 import { cn } from '@/lib/utils'
 import { todayMY } from '@/lib/utils/date'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 const EMOJIS = ['🎯', '🏠', '🚗', '✈️', '💍', '🎓', '💻', '📱', '🏖️', '💰', '🎁', '🛒']
 const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16']
@@ -92,13 +94,15 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
     setSaving(true); setError(null)
     try {
       const supabase = createClient()
-      await supabase.from('savings_goals').update({
+      const { error: e } = await supabase.from('savings_goals').update({
         name: name.trim(), emoji, color,
         target_amount: parseFloat(targetAmount),
         current_amount: parseFloat(currentAmount) || 0,
+        is_completed: (parseFloat(currentAmount) || 0) >= parseFloat(targetAmount),
         target_date: targetDate || null,
         updated_at: new Date().toISOString(),
       }).eq('id', editGoal.id)
+      if (e) throw new Error(e.message)
       setEditGoal(null); resetForm(); router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : t.err_unknown)
@@ -118,7 +122,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
         target_amount: parseFloat(targetAmount),
         current_amount: parseFloat(currentAmount) || 0,
         target_date: targetDate || null,
-        is_completed: false,
+        is_completed: (parseFloat(currentAmount) || 0) >= parseFloat(targetAmount),
       })
       if (e) throw new Error(e.message)
       setAddOpen(false); resetForm(); router.refresh()
@@ -134,11 +138,12 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
       const supabase = createClient()
       const newAmount = depositGoal.current_amount + parseFloat(depositAmount)
       const isCompleted = newAmount >= depositGoal.target_amount
-      await supabase.from('savings_goals').update({
+      const { error: e } = await supabase.from('savings_goals').update({
         current_amount: newAmount,
         is_completed: isCompleted,
         updated_at: new Date().toISOString(),
       }).eq('id', depositGoal.id)
+      if (e) { toast.error(e.message); return }
       setDepositGoal(null); setDepositAmount(''); router.refresh()
     } finally { setSaving(false) }
   }
@@ -164,15 +169,15 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
         {/* Title row */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2">
-            <span className="text-2xl">{goal.emoji}</span>
+            <IconTile e={goal.emoji} />
             <div>
               <p className="font-semibold text-sm">{goal.name}</p>
               {goal.is_completed ? (
-                <span className="text-xs text-emerald-600 font-medium">{t.goal_completed_badge}</span>
+                <span className="text-xs text-emerald-600 font-medium">{ic(t.goal_completed_badge)}</span>
               ) : goal.target_date ? (
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className={cn('text-xs', isOverdue ? 'text-red-500 font-medium' : 'text-muted-foreground')}>
-                    {isOverdue ? t.receivable_overdue : `${goal.target_date}`}
+                    {ic(isOverdue ? t.receivable_overdue : `${goal.target_date}`)}
                   </p>
                   {ageAtTarget !== null && ageAtTarget > 0 && (
                     <span className="text-[10px] bg-purple-100 text-purple-700 dark:bg-purple-950/30 dark:text-purple-400 px-1.5 py-0.5 rounded-full font-medium">
@@ -224,7 +229,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
         {/* Monthly needed chip */}
         {!goal.is_completed && monthlyNeeded !== null && monthlyNeeded > 0 && (
           <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800">
-            <span className="text-base">📅</span>
+            <span className="text-base"><Icon e="📅" /></span>
             <div className="flex-1 min-w-0">
               <p className="text-[10px] text-muted-foreground">每月需存</p>
               <p className="text-sm font-bold text-blue-600">
@@ -235,7 +240,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
           </div>
         )}
         {!goal.is_completed && isOverdue && (
-          <p className="text-xs text-red-500 font-medium">⚠️ 已超过目标日期</p>
+          <p className="text-xs text-red-500 font-medium"><Icon e="⚠️" /> 已超过目标日期</p>
         )}
 
         {!goal.is_completed && (
@@ -253,7 +258,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
       {/* No DOB hint */}
       {!userDob && active.some(g => g.target_date) && (
         <div className="flex items-center gap-2 p-3 rounded-xl bg-purple-50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 text-xs text-purple-700 dark:text-purple-400">
-          <span>🎂</span>
+          <span><Icon e="🎂" /></span>
           <p>在<strong>设置 → 个人资料</strong>填写出生日期，可显示达成目标时的年龄</p>
         </div>
       )}
@@ -288,8 +293,8 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
               <div className="flex flex-wrap gap-2">
                 {EMOJIS.map(e => (
                   <button key={e} onClick={() => setEmoji(e)}
-                    className={cn('text-2xl w-10 h-10 rounded-xl border transition-colors', emoji === e ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30' : 'border-border')}>
-                    {e}
+                    className={cn('text-xl size-11 rounded-xl border transition-colors', emoji === e ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30' : 'border-border')}>
+                    <Icon e={e} />
                   </button>
                 ))}
               </div>
@@ -329,7 +334,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
 
             {error && <p className="text-xs text-red-500">{error}</p>}
             <Button onClick={handleAdd} disabled={saving} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white h-11">
-              {saving ? t.loading : t.form_save_goal}
+              {ic(saving ? t.loading : t.form_save_goal)}
             </Button>
           </div>
         </SheetContent>
@@ -338,15 +343,15 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
       {/* Edit Sheet */}
       <Sheet open={!!editGoal} onOpenChange={v => { if (!v) { setEditGoal(null); resetForm() } }}>
         <SheetContent side="bottom" className="rounded-t-2xl max-h-[85dvh] overflow-y-auto pb-safe">
-          <SheetHeader className="mb-4"><SheetTitle>✏️ 编辑目标</SheetTitle></SheetHeader>
+          <SheetHeader className="mb-4"><SheetTitle><Icon e="✏️" /> 编辑目标</SheetTitle></SheetHeader>
           <div className="space-y-4 px-1 pb-6">
             <div>
               <p className="text-xs text-muted-foreground mb-2">{t.form_goal_emoji}</p>
               <div className="flex flex-wrap gap-2">
                 {EMOJIS.map(e => (
                   <button key={e} onClick={() => setEmoji(e)}
-                    className={cn('text-2xl w-10 h-10 rounded-xl border transition-colors', emoji === e ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30' : 'border-border')}>
-                    {e}
+                    className={cn('text-xl size-11 rounded-xl border transition-colors', emoji === e ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30' : 'border-border')}>
+                    <Icon e={e} />
                   </button>
                 ))}
               </div>
@@ -383,7 +388,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
             </div>
             {error && <p className="text-xs text-red-500">{error}</p>}
             <Button onClick={handleEdit} disabled={saving} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white h-11">
-              {saving ? t.loading : '💾 保存更改'}
+              {ic(saving ? t.loading : '💾 保存更改')}
             </Button>
           </div>
         </SheetContent>
@@ -393,7 +398,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
       <Sheet open={!!depositGoal} onOpenChange={v => { if (!v) setDepositGoal(null) }}>
         <SheetContent side="bottom" className="rounded-t-2xl pb-safe">
           <SheetHeader className="mb-4">
-            <SheetTitle>{depositGoal?.emoji} {depositGoal?.name} — {t.goal_deposit_title}</SheetTitle>
+            <SheetTitle>{ic(depositGoal?.emoji)} {depositGoal?.name} — {t.goal_deposit_title}</SheetTitle>
           </SheetHeader>
           <div className="space-y-4 px-1 pb-6">
             <div>
@@ -403,7 +408,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
             </div>
             <Button onClick={handleDeposit} disabled={saving || !depositAmount}
               className="w-full bg-emerald-500 hover:bg-emerald-600 text-white h-11">
-              {saving ? t.loading : t.goal_deposit_save}
+              {ic(saving ? t.loading : t.goal_deposit_save)}
             </Button>
           </div>
         </SheetContent>

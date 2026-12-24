@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { StockHolding, AssetType } from '@/lib/types/app.types'
+import { Icon, ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -194,8 +195,8 @@ export default function AddHoldingSheet({ open, onOpenChange, holding }: Props) 
                         : 'border-border hover:bg-muted'
                     }`}
                   >
-                    <span className="text-lg">{a.emoji}</span>
-                    <span className="font-medium">{a.label}</span>
+                    <span className="text-lg">{ic(a.emoji)}</span>
+                    <span className="font-medium">{ic(a.label)}</span>
                   </button>
                 ))}
               </div>
@@ -237,13 +238,13 @@ export default function AddHoldingSheet({ open, onOpenChange, holding }: Props) 
             />
             {!isMutualFund && (
               <p className="text-[10px] text-muted-foreground">
-                {form.assetType === 'crypto' ? '🔗 使用 Yahoo Finance 格式，如 BTC-USD'
+                {ic(form.assetType === 'crypto' ? '🔗 使用 Yahoo Finance 格式，如 BTC-USD'
                   : form.assetType === 'gold' ? '🔗 GOLD-MYR-GRAM = 实时 RM/克（推荐）；GC=F = USD/oz'
-                  : '🔗 KLSE 加 .KL 后缀，如 1155.KL'}
+                  : '🔗 KLSE 加 .KL 后缀，如 1155.KL')}
               </p>
             )}
             {isMutualFund && (
-              <p className="text-[10px] text-amber-500">⚠️ 基金无实时价格，请手动填入当前 NAV</p>
+              <p className="text-[10px] text-amber-500"><Icon e="⚠️" /> 基金无实时价格，请手动填入当前 NAV</p>
             )}
           </div>
 
@@ -329,7 +330,7 @@ export default function AddHoldingSheet({ open, onOpenChange, holding }: Props) 
             onClick={handleSave}
             disabled={saving}
           >
-            {saving ? t.preview_saving : (isEdit ? '更新持仓' : '✅ 添加')}
+            {ic(saving ? t.preview_saving : (isEdit ? '更新持仓' : '✅ 添加'))}
           </Button>
         </div>
       </SheetContent>

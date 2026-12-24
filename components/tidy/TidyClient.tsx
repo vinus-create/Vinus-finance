@@ -11,6 +11,7 @@ import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { groupRows, suggest, tidyPatch, OWN_TRANSFER, type TidyPatch, type TidyRow } from '@/lib/utils/tidy'
 import EmptyState from '@/components/ui/EmptyState'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 const FIRST: Record<string, string[]> = {
   'expense|business': ['stock_purchase', 'advertising', 'platform_fee', 'shipping', 'staff_salary', 'professional_fee', 'subscription'],
@@ -145,7 +146,7 @@ export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNam
 
       <div className="mt-4 p-5 rounded-2xl bg-card border border-border">
         <p className="text-xs text-muted-foreground">
-          {g.type === 'expense' ? '钱出去' : '钱进来'} · {g.business ? '🏪 生意' : '👤 个人'} · {g.rows.length} 笔
+          {g.type === 'expense' ? '钱出去' : '钱进来'} · {ic(g.business ? '🏪 生意' : '👤 个人')} · {g.rows.length} 笔
         </p>
         <h2 className="text-lg font-semibold mt-1 break-words">{g.name}</h2>
         <p className={`text-3xl font-bold tabular-nums ${g.type === 'income' ? 'text-emerald-600' : ''}`}>{rm(g.total)}</p>
@@ -164,13 +165,13 @@ export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNam
           <button key={c.value} onClick={() => pick(c.value, c.label)} disabled={busy}
             className={`min-h-20 p-2 rounded-xl border flex flex-col items-center justify-center gap-1 active:scale-95 transition-transform disabled:opacity-40 ${
               c.value === hint ? 'border-emerald-600 border-2 bg-emerald-50 dark:bg-emerald-950/40' : 'border-border bg-card'}`}>
-            <span className="text-2xl leading-none">{c.icon}</span>
-            <span className="text-[11px] leading-tight text-center">{c.label}</span>
+            <IconTile e={c.icon} />
+            <span className="text-[11px] leading-tight text-center">{ic(c.label)}</span>
             {c.value === hint && <span className="text-[10px] text-emerald-700 dark:text-emerald-400">看起来是</span>}
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground mt-2">🔄 自己的钱：提给自己、还卡、转去另一个户口，不算收入也不算支出，户口余额不变。</p>
+      <p className="text-xs text-muted-foreground mt-2"><Icon e="🔄" /> 自己的钱：提给自己、还卡、转去另一个户口，不算收入也不算支出，户口余额不变。</p>
 
       {canRemember && (
         <label className="flex items-center gap-2 mt-4 text-sm">

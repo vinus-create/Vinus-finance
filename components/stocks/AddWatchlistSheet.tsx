@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
@@ -115,7 +116,7 @@ export default function AddWatchlistSheet({ open, onOpenChange }: Props) {
             onClick={handleSave}
             disabled={saving}
           >
-            {saving ? t.preview_saving : t.save}
+            {ic(saving ? t.preview_saving : t.save)}
           </Button>
         </div>
       </SheetContent>
