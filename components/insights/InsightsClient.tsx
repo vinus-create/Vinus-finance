@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { Say } from '@/lib/i18n/say'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { shrinkPhoto } from '@/lib/utils/receipt'
 
 interface DigestStats {
   totalIncome: number
@@ -133,22 +134,23 @@ function SpendingAnalysis() {
 function ReceiptAnalysis() {
   const { L } = useLang()
   const [image, setImage] = useState<string | null>(null)
-  const [mimeType, setMimeType] = useState('image/jpeg')
   const [preview, setPreview] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [analysis, setAnalysis] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    setMimeType(file.type || 'image/jpeg')
-    setPreview(URL.createObjectURL(file))
     setAnalysis(null); setError(null)
-    const reader = new FileReader()
-    reader.onload = ev => setImage((ev.target?.result as string).split(',')[1] ?? '')
-    reader.readAsDataURL(file)
+    try {
+      const jpeg = await shrinkPhoto(file)   // straight from a phone it is more than Vercel takes
+      setPreview(URL.createObjectURL(jpeg))
+      const reader = new FileReader()
+      reader.onload = () => setImage(String(reader.result).split(',')[1])
+      reader.readAsDataURL(jpeg)
+    } catch { setError(L('照片打不开')) }
   }
 
   async function handleAnalyze() {
@@ -158,7 +160,7 @@ function ReceiptAnalysis() {
       const res = await fetch('/api/ai/analyze-receipt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ base64: image, mimeType }),
+        body: JSON.stringify({ base64: image }),
       })
       const data = await res.json()
       if (data.error) throw new Error(data.error)
@@ -198,7 +200,7 @@ function ReceiptAnalysis() {
           {ic(loading ? <span className="flex items-center gap-2"><span className="animate-spin"><Icon e="⏳" /></span>{' '}{L('AI 分析中...')}</span> : L('🤖 分析这张收据'))}
         </Button>
       )}
-      {error && <p className="text-xs text-red-600 text-center">{error}</p>}
+      {error && <p className="text-xs text-red-600 text-center first-letter:uppercase">{error}</p>}
       {analysis && (
         <div className="space-y-3">
           <div className="p-4 rounded-2xl bg-card border border-border">

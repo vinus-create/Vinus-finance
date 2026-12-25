@@ -14,7 +14,7 @@ import { useLang } from '@/lib/i18n/LanguageProvider'
 export default function RegisterPage() {
   const router = useRouter()
   const supabase = createClient()
-  const { t } = useLang()
+  const { t, L } = useLang()
 
   const [loading, setLoading] = useState(false)
   const [fullName, setFullName] = useState('')
@@ -37,7 +37,7 @@ export default function RegisterPage() {
       },
     })
     if (error) {
-      toast.error(error.message)
+      toast.error(error.code === 'signup_disabled' ? L('目前不开放注册') : error.message)
     } else {
       router.push('/verify')
     }

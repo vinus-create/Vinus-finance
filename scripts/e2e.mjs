@@ -108,6 +108,16 @@ try {
   await bot({ callback_query: { id: '1', from: { id: 4242 }, data: 'discard', message: { message_id: 11, chat: { id: 4242 } } } })
   done('Telegram: one message, one record; editing corrects it')
 
+  // ── the year in one pack ──
+  await db(`transactions?merchant_name=eq.${encodeURIComponent('Kursus A')}`, { method: 'PATCH', body: JSON.stringify({ receipt_url: `${UID}/kursus.jpg` }) })
+  const pack = await (await app(`/api/tax-pack?year=${year}`, { headers: { cookie: cookie.replace('lang=zh', 'lang=en') } })).json()
+  assert.deepEqual(pack.files.map(f => f.name), ['1-summary.html', '2-tax-reliefs.csv', '3-business-profit.csv', '4-all-transactions.csv'])
+  assert.match(pack.files[0].text, /Kursus A/); assert.ok(!/[\u3400-\u9fff]|NaN|undefined/.test(pack.files[0].text.replace('Microsoft YaHei', '')))
+  assert.equal(pack.files[3].text.split('\r\n').length - 1, (await db(`transactions?select=id&user_id=eq.${UID}&transaction_date=gte.${year}-01-01&transaction_date=lte.${year}-12-31`)).length, 'every transaction of the year')
+  assert.deepEqual([pack.missing, pack.photos], [0, [{ name: `receipts/tax-relief/${day(-3)} RM1000.00 Kursus A.jpg`, path: `${UID}/kursus.jpg` }]])
+  assert.notEqual((await fetch(`${APP}/api/tax-pack?year=${year}`, { redirect: 'manual' })).status, 200, 'only signed in')
+  done('the tax pack holds the whole year')
+
   // ── every page opens, in every language, with the safety headers ──
   const head = await fetch(`${APP}/login`)
   assert.match(head.headers.get('content-security-policy') ?? '', /default-src 'self'/); assert.equal(head.headers.get('x-powered-by'), null)

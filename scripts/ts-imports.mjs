@@ -6,5 +6,6 @@ import { fileURLToPath } from 'node:url'
 registerHooks({ resolve(spec, ctx, next) {
   if (ctx.parentURL?.includes('/node_modules/')) return next(spec, ctx)
   const url = spec.startsWith('@/') ? new URL(`../${spec.slice(2)}`, import.meta.url) : spec.startsWith('.') ? new URL(spec, ctx.parentURL) : null
-  return next(url ? (existsSync(fileURLToPath(url) + '.ts') ? url.href + '.ts' : url.href) : spec === 'next/server' ? 'next/server.js' : spec, ctx)
+  const file = url && ['.ts', '/index.ts'].find(end => existsSync(fileURLToPath(url) + end))
+  return next(url ? url.href + (file ?? '') : spec === 'next/server' ? 'next/server.js' : spec, ctx)
 } })

@@ -1,3 +1,4 @@
+import type { Say } from '@/lib/i18n/say'
 import { isMoneyBack, type FlowRow } from './money'
 import { isPlatformMoney, type ShopPart } from './shops'
 
@@ -9,6 +10,9 @@ import { isPlatformMoney, type ShopPart } from './shops'
 export interface PnlRow extends FlowRow { id?: string; description?: string | null; merchant_name?: string | null; expense_category?: string | null; transaction_date: string }
 export const COST_LINES = ['fees', 'ads', 'shipping', 'adjust', 'staff', 'premises', 'professional', 'software', 'other'] as const
 export type CostLine = typeof COST_LINES[number]
+export const costNames = (L: Say): Record<CostLine, string> => ({
+  fees: L('平台费'), ads: L('广告'), shipping: L('运费'), adjust: L('平台补贴、调整'), staff: L('员工'), premises: L('租金、水电、电话'), professional: L('会计、SSM'), software: L('软件订阅'), other: L('其他'),
+})
 export interface Pnl {
   revenue: number; stock: number; gross: number; costs: Record<CostLine, number>; net: number
   outside: { tax: number; loan: number; invest: number; borrowed: number }

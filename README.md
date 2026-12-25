@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vinus Finance
 
-## Getting Started
+One person's money and a small online business in one phone app (PWA, Chinese / English / Malay, Malaysian tax rules).
+Statements, receipts and Telegram messages are read by AI, checked by a person, and booked once.
 
-First, run the development server:
+**Rules for changing it: [CLAUDE.md](CLAUDE.md).** What changed when: `lib/changelog.ts`.
+
+## Run it on a PC with fake data
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+node scripts/local-test.mjs     # http://localhost:3100, demo@localhost.test / demo-local-only
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+A real Postgres in memory with this repo's schema, a fake AI and a fake Telegram. It cannot reach production.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tests
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run check       # lint, logic, words in 3 languages, database rules (also runs before every build)
+npm run test:app    # the whole app, used the way a person uses it
+```
 
-## Learn More
+## Where things are
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| | |
+|---|---|
+| Money rules (transfers, refunds, double imports) | `lib/utils/money.ts`, `lib/utils/dedup.ts` |
+| Business profit, shop settlements sent by HQ once a month | `lib/utils/pnl.ts`, `lib/utils/shops.ts`, `lib/utils/business-year.ts` |
+| Tax reliefs and the year's pack for the accountant | `lib/utils/tax-calc.ts`, `lib/utils/tax-auto.ts`, `lib/utils/tax-pack.ts` |
+| Cash for the next 90 days | `lib/utils/forecast.ts` |
+| Database | `supabase/schema.sql` + `supabase/migrations/`, tested in `supabase/tests/` |
+| Daily backup and restore test | `scripts/backup.mjs` |

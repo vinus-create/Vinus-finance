@@ -96,8 +96,8 @@ const SHARED_CAPS: Array<[string[], number]> = [
   [['serious_illness', 'dental', 'mental_health', 'vaccination', 'complete_medical_exam'], 10_000],
 ]
 
-/** Zakat is a rebate on the tax itself (calcTaxSummary), so it is not counted here. */
-export function totalRelief(reliefs: { category: string; claimed_amount: number }[]): number {
+/** What each relief counts for after its own limit and the limits it shares. Zakat is a rebate on the tax itself (calcTaxSummary), so it is not in here. */
+export function countedReliefs(reliefs: { category: string; claimed_amount: number }[]): Map<string, number> {
   const claimed = new Map<string, number>()
   for (const r of reliefs) {
     if (r.category === 'zakat_fitrah') continue
@@ -112,8 +112,9 @@ export function totalRelief(reliefs: { category: string; claimed_amount: number 
       over -= cut
     }
   }
-  return [...claimed.values()].reduce((s, n) => s + n, 0)
+  return claimed
 }
+export const totalRelief = (reliefs: { category: string; claimed_amount: number }[]): number => [...countedReliefs(reliefs).values()].reduce((s, n) => s + n, 0)
 
 export interface TaxSummary {
   grossIncome: number

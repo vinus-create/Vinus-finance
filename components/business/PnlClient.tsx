@@ -6,18 +6,14 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import EmptyState from '@/components/ui/EmptyState'
 import { ic } from '@/components/ui/icon'
-import { COST_LINES, type CostLine, type Pnl } from '@/lib/utils/pnl'
+import { costNames, COST_LINES, type Pnl } from '@/lib/utils/pnl'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { DATE_LOCALE, dayMonth, monthName } from '@/lib/i18n'
-import type { Say } from '@/lib/i18n/say'
 import { perShop, type Payout, type ShopMonth } from '@/lib/utils/shops'
 
 type Sent = ShopMonth & { found: number; lost: Payout[]; waiting: boolean }
 interface Props { year: number; thisYear: number; total: Pnl; months: Pnl[]; last: string | null; shops: Array<Sent | null> }
 
-const costNames = (L: Say): Record<CostLine, string> => ({
-  fees: L('平台费'), ads: L('广告'), shipping: L('运费'), adjust: L('平台补贴、调整'), staff: L('员工'), premises: L('租金、水电、电话'), professional: L('会计、SSM'), software: L('软件订阅'), other: L('其他'),
-})
 const rm = (n: number) => `${n < 0 ? '−' : ''}RM ${Math.abs(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const whole = (n: number) => rm(Math.round(n)).replace('.00', '')
 const share = (s: { sold: number; kept: number }) => s.sold > 0 ? Math.max(0, Math.min(100, Math.round(s.kept / s.sold * 100))) : 0

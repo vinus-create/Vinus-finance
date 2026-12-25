@@ -5,9 +5,21 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.118'
+export const APP_VERSION = '1.119'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.119',
+    date: '2026-12-25',
+    title: '🗂️ 报税包：一键打包给会计',
+    changes: [
+      '🗂️ 税务页面最下面多了「一键打包」：减免清单、单据照片、生意损益、全部交易，变成一个 ZIP',
+      '📄 里面有一页总表，会计不用装任何东西就能打开或打印；清单可以用 Excel 打开',
+      '🧾 每一笔减免都连到它的单据照片，没有单据的会标红，也告诉你还差几张',
+      '📤 手机支持的话，可以直接「发给会计」',
+      '📷 小票分析：手机原图太大时会先自动缩小',
+    ],
+  },
   {
     version: '1.118',
     date: '2026-12-25',

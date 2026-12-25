@@ -172,6 +172,7 @@ http.createServer(async (req, res) => {
       if (path === 'sign/receipts') return send(200, JSON.stringify(body.paths.map(p => files.has(p) ? { path: p, signedURL: `/object/sign/receipts/${p}?token=x`, error: null } : { path: p, signedURL: null, error: 'not found' })))
       if (path.startsWith('sign/receipts/') && req.method === 'POST') return files.has(path.slice(14)) ? send(200, JSON.stringify({ signedURL: `/object/${path}?token=x` })) : send(400, '{"message":"Object not found"}')
       if (path.startsWith('sign/receipts/')) return res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(files.get(path.slice(14)))
+      if (req.method === 'GET') return files.has(path.slice(9)) ? send(200, files.get(path.slice(9)), { 'Content-Type': 'image/jpeg' }) : send(400, '{"message":"Object not found"}')
       const from = bytes.indexOf(Buffer.from([0xff, 0xd8])), to = bytes.lastIndexOf(Buffer.from([0xff, 0xd9]))   // the JPEG inside the form data
       if (from < 0) return send(400, '{"message":"not a JPEG"}')
       files.set(path.slice('receipts/'.length), bytes.subarray(from, to + 2))

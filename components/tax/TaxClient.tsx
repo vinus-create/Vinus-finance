@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import AddReliefSheet from './AddReliefSheet'
 import TaxEstimator from './TaxEstimator'
 import TaxPayments from './TaxPayments'
+import TaxPack from './TaxPack'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { ic } from '@/components/ui/icon'
 import { getReliefI18n } from '@/lib/utils/tax-relief-i18n'
@@ -164,6 +165,8 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, suggestions
             <TaxEstimator reliefs={reliefs} />
           </TabsContent>
         </Tabs>
+
+        <TaxPack key={year} year={year} />
       </div>
 
       <AddReliefSheet
