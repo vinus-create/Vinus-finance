@@ -35,8 +35,8 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
     patch(idx, { state: 'reading', note: undefined })
     try {
       const { status, data } = await ingestFile('pdf', files[idx], L)
-      if (status === 409) return patch(idx, { state: 'duplicate', note: '已经导入过，跳过' })
-      if (!data.success) return patch(idx, { state: 'failed', note: data.error ?? '读不出来' })
+      if (status === 409) return patch(idx, { state: 'duplicate', note: L('已经导入过，跳过') })
+      if (!data.success) return patch(idx, { state: 'failed', note: data.error ?? L('读不出来') })
       const parsed = data as Parsed
       const rows = parsed.transactions.length
       // nobody looks at the single rows here, so a file with a hole goes through the review screen instead
@@ -44,7 +44,7 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
       if (unread) return patch(idx, { state: 'failed', note: L('有 {n} 笔的日期或金额读不到，请单独导入这一份', { n: unread }) })
       patch(idx, {
         state: rows ? 'ready' : 'duplicate',
-        note: rows ? undefined : '没有新的交易',
+        note: rows ? undefined : L('没有新的交易'),
         parsed,
         account: parsed.detectedAccount?.name ?? '',
         ledger: parsed.suggestedLedger ?? (parsed.transactions.filter(t => t.ledger === 'business').length * 2 > rows ? 'business' : 'personal'),
@@ -89,10 +89,10 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
       try {
         const { data } = await saveImport(payload, L)
         if (!data.success) throw new Error(data.error)
-        const extra = `${data.skippedDuplicates ? `，跳过 ${data.skippedDuplicates} 笔重复` : ''}${data.mergedManual ? `，${data.mergedManual} 笔和你手记的合并` : ''}`
-        patch(idx, { state: 'saved', note: data.warning ?? `存了 ${data.insertedIds.length} 笔${extra}` })
+        const extra = `${data.skippedDuplicates ? L('，跳过 {duplicates} 笔重复', { duplicates: String(data.skippedDuplicates) }) : ''}${data.mergedManual ? L('，{mergedManual} 笔和你手记的合并', { mergedManual: String(data.mergedManual) }) : ''}`
+        patch(idx, { state: 'saved', note: data.warning ?? L('存了 {n} 笔{extra}', { n: String(data.insertedIds.length), extra }) })
       } catch (e) {
-        patch(idx, { state: 'ready', note: `没存成功：${e instanceof Error ? e.message : '请再试'}` })
+        patch(idx, { state: 'ready', note: L('没存成功：{x}', { x: e instanceof Error ? e.message : L('请再试') }) })
       }
     }
     setSaving(false)
@@ -114,29 +114,29 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
                   <p className="text-sm font-medium truncate">{it.account && it.account !== NEW ? it.account : it.file.name}</p>
                   <p className="text-xs text-muted-foreground truncate">
                     {it.note ?? (it.state === 'ready'
-                      ? `${dateOf(it)} · ${it.parsed!.transactions.length} 笔新的${skip ? ` · 跳过 ${skip} 笔重复` : ''}`
-                      : it.state === 'reading' ? '正在读…' : it.state === 'saving' ? '正在存…' : '排队中')}
+                      ? L('{it} · {n} 笔新的{x}', { it: dateOf(it), n: it.parsed!.transactions.length, x: skip ? L(' · 跳过 {skip} 笔重复', { skip }) : '' })
+                      : it.state === 'reading' ? L('正在读…') : it.state === 'saving' ? L('正在存…') : L('排队中'))}
                   </p>
                 </div>
                 {it.state === 'ready' && (
                   <button onClick={() => patch(idx, { ledger: it.ledger === 'business' ? 'personal' : 'business' })} disabled={saving}
-                    aria-label="换个人或生意账本" className="h-9 px-3 rounded-full border border-border text-xs whitespace-nowrap">
-                    {ic(it.ledger === 'business' ? '🏪 生意' : '👤 个人')}
+                    aria-label={L('换个人或生意账本')} className="h-9 px-3 rounded-full border border-border text-xs whitespace-nowrap">
+                    {ic(it.ledger === 'business' ? L('🏪 生意') : L('👤 个人'))}
                   </button>
                 )}
                 {it.state === 'failed' && (
-                  <button onClick={() => read(idx)} className="h-9 px-3 rounded-full border border-border text-xs">重试</button>
+                  <button onClick={() => read(idx)} className="h-9 px-3 rounded-full border border-border text-xs">{L('重试')}</button>
                 )}
               </div>
               {Math.abs(off) >= 0.01 && (
-                <p className="mt-2 text-xs text-amber-800 dark:text-amber-400">和对账单差 RM {Math.abs(off).toFixed(2)}，可能漏读一笔。保存后请核对这份</p>
+                <p className="mt-2 text-xs text-amber-800 dark:text-amber-400">{L('和对账单差 RM {off}，可能漏读一笔。保存后请核对这份', { off: Math.abs(off).toFixed(2) })}</p>
               )}
               {it.state === 'ready' && !it.parsed!.detectedAccount && (
-                <select value={it.account} onChange={e => patch(idx, { account: e.target.value })} disabled={saving} aria-label="这份对账单是哪个户口"
+                <select value={it.account} onChange={e => patch(idx, { account: e.target.value })} disabled={saving} aria-label={L('这份对账单是哪个户口')}
                   className={`mt-2 w-full h-11 px-3 text-sm rounded-xl border bg-background ${it.account ? 'border-border' : 'border-amber-500'}`}>
-                  <option value="">这是哪个户口？请选</option>
+                  <option value="">{L('这是哪个户口？请选')}</option>
                   {accounts.map(a => <option key={a} value={a}>{a}</option>)}
-                  {canCreate && <option value={NEW}>新建「{candidate.suggested_name}」</option>}
+                  {canCreate && <option value={NEW}>{L('新建「{suggested_name}」', { suggested_name: candidate.suggested_name })}</option>}
                 </select>
               )}
             </li>
@@ -145,16 +145,16 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
       </ul>
 
       {finished ? (
-        <button onClick={items.some(i => i.state === 'saved') ? onSaved : onCancel} className="w-full h-12 rounded-xl bg-emerald-600 text-white font-semibold">完成</button>
+        <button onClick={items.some(i => i.state === 'saved') ? onSaved : onCancel} className="w-full h-12 rounded-xl bg-emerald-700 text-white font-semibold">{L('完成')}</button>
       ) : (
         <button onClick={saveAll} disabled={busy || saving || toSave.length === 0}
-          className="w-full h-12 rounded-xl bg-emerald-600 text-white font-semibold disabled:opacity-40">
-          {busy ? `正在读 ${items.filter(i => i.state !== 'waiting' && i.state !== 'reading').length}/${items.length}`
-            : saving ? '正在存…' : `全部保存（${rowsToSave} 笔）`}
+          className="w-full h-12 rounded-xl bg-emerald-700 text-white font-semibold disabled:opacity-40">
+          {busy ? L('正在读 {n}/{n2}', { n: items.filter(i => i.state !== 'waiting' && i.state !== 'reading').length, n2: items.length })
+            : saving ? L('正在存…') : L('全部保存（{rowsToSave} 笔）', { rowsToSave })}
         </button>
       )}
       {!busy && !saving && ready.length > toSave.length && (
-        <p className="text-xs text-amber-700 dark:text-amber-500 text-center">还有 {ready.length - toSave.length} 份没选户口，不会保存</p>
+        <p className="text-xs text-amber-700 dark:text-amber-500 text-center">{L('还有 {x} 份没选户口，不会保存', { x: ready.length - toSave.length })}</p>
       )}
     </div>
   )

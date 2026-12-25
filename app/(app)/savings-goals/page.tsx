@@ -19,7 +19,7 @@ export default async function SavingsGoalsPage() {
   if (!user) redirect('/login')
   const supabase = await createClient()
 
-  const { t } = await getServerTranslations()
+  const { t, L } = await getServerTranslations()
 
   const [{ data: goalsData }, { data: profile }] = await Promise.all([
     supabase.from('savings_goals').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
@@ -53,7 +53,7 @@ export default async function SavingsGoalsPage() {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-xs text-muted-foreground">{t.savings_goals_total_saved}</p>
-              <p className="text-lg font-bold text-emerald-600">
+              <p className="text-lg font-bold text-emerald-700">
                 RM {totalSaved.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
               </p>
             </div>
@@ -66,10 +66,10 @@ export default async function SavingsGoalsPage() {
           </div>
           {totalMonthlyNeeded > 0 && (
             <div className="pt-2 border-t border-border">
-              <p className="text-xs text-muted-foreground">每月需存总计</p>
+              <p className="text-xs text-muted-foreground">{L('每月需存总计')}</p>
               <p className="text-xl font-bold text-blue-600">
                 RM {totalMonthlyNeeded.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
-                <span className="text-xs font-normal text-muted-foreground ml-1">/ 月</span>
+                <span className="text-xs font-normal text-muted-foreground ml-1">{L('/ 月')}</span>
               </p>
             </div>
           )}

@@ -14,6 +14,7 @@ import { must } from '@/lib/utils/must'
 // ─── EPF Annual Dividend Helper ───────────────────────────────
 
 function EpfDividendButton({ holding }: { holding: StockHolding }) {
+  const { L } = useLang()
   const router = useRouter()
   const [showInput, setShowInput] = useState(false)
   const [rate, setRate] = useState('5.50')
@@ -21,12 +22,12 @@ function EpfDividendButton({ holding }: { holding: StockHolding }) {
 
   async function applyDividend() {
     const r = parseFloat(rate)
-    if (!r || r <= 0 || r > 20) { toast.error('红利率需在 0–20% 之间'); return }
+    if (!r || r <= 0 || r > 20) { toast.error(L('红利率需在 0–20% 之间')); return }
     setApplying(true)
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) throw new Error('未登录')
+      if (!user) throw new Error(L('未登录'))
       const dividendAmt = parseFloat((holding.shares * r / 100).toFixed(2))
       const today = todayMY()
 
@@ -41,16 +42,16 @@ function EpfDividendButton({ holding }: { holding: StockHolding }) {
         user_id: user.id, type: 'income', amount: dividendAmt, currency: 'MYR',
         income_category: 'dividend',
         merchant_name: 'KWSP/EPF',
-        description: `EPF 年度红利 ${r}% (${new Date().getFullYear()})`,
+        description: L('EPF 年度红利 {r}% ({x})', { r, x: new Date().getFullYear() }),
         account_name: 'EPF (KWSP)', transaction_date: today,
         ledger: 'personal', is_tax_deductible: false,
       }))
 
-      toast.success(`EPF 红利 RM ${dividendAmt.toFixed(2)} 已记录`)
+      toast.success(L('EPF 红利 RM {dividendAmt} 已记录', { dividendAmt: dividendAmt.toFixed(2) }))
       setShowInput(false)
       router.refresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '失败')
+      toast.error(err instanceof Error ? err.message : L('失败'))
     } finally {
       setApplying(false)
     }
@@ -62,14 +63,14 @@ function EpfDividendButton({ holding }: { holding: StockHolding }) {
         onClick={() => setShowInput(true)}
         className="w-full text-xs py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition-colors"
       >
-        <Icon e="🎁" /> 申请年度红利
+        <Icon e="🎁" />{' '}{L('申请年度红利')}
       </button>
     )
   }
 
   return (
     <div className="flex gap-2 items-center">
-      <span className="text-xs text-muted-foreground shrink-0">红利率 %</span>
+      <span className="text-xs text-muted-foreground shrink-0">{L('红利率 %')}</span>
       <input
         type="number"
         step="0.01"
@@ -83,8 +84,8 @@ function EpfDividendButton({ holding }: { holding: StockHolding }) {
         = RM {(holding.shares * (parseFloat(rate) || 0) / 100).toFixed(2)}
       </span>
       <button onClick={applyDividend} disabled={applying}
-        className="text-xs px-3 py-1.5 rounded-lg bg-blue-500 text-white shrink-0">
-        {applying ? '...' : '确认'}
+        className="text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white shrink-0">
+        {applying ? '...' : L('确认')}
       </button>
       <button onClick={() => setShowInput(false)}
         className="text-xs px-2 py-1.5 rounded-lg border border-border shrink-0">✕</button>
@@ -103,7 +104,7 @@ interface Props {
 }
 
 export default function HoldingCard({ holding, priceData, currentPrice, rateToRM, onEdit }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const router = useRouter()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -137,12 +138,12 @@ export default function HoldingCard({ holding, priceData, currentPrice, rateToRM
   }
 
   const ASSET_META: Record<string, { emoji: string; label: string; unitLabel: string }> = {
-    stock: { emoji: '📈', label: '股票', unitLabel: '股' },
-    etf: { emoji: '🔵', label: 'ETF', unitLabel: '单位' },
-    gold: { emoji: '🟡', label: '黄金', unitLabel: 'g' },
-    crypto: { emoji: '₿', label: '加密货币', unitLabel: '个' },
-    mutual_fund: { emoji: '📊', label: '基金', unitLabel: '单位' },
-    other: { emoji: '💼', label: '其他', unitLabel: '单位' },
+    stock: { emoji: '📈', label: L('股票'), unitLabel: L('股') },
+    etf: { emoji: '🔵', label: 'ETF', unitLabel: L('单位') },
+    gold: { emoji: '🟡', label: L('黄金'), unitLabel: 'g' },
+    crypto: { emoji: '₿', label: L('加密货币'), unitLabel: L('个') },
+    mutual_fund: { emoji: '📊', label: L('基金'), unitLabel: L('单位') },
+    other: { emoji: '💼', label: L('其他'), unitLabel: L('单位') },
   }
   const assetMeta = ASSET_META[holding.asset_type ?? 'stock'] ?? ASSET_META['stock']!
   const currSymbol = holding.currency === 'MYR' ? 'RM' : holding.currency === 'SGD' ? 'S$' : holding.currency === 'HKD' ? 'HK$' : '$'
@@ -155,11 +156,11 @@ export default function HoldingCard({ holding, priceData, currentPrice, rateToRM
           <div className="flex items-center gap-2">
             <IconTile e={assetMeta.emoji} className="size-9 text-base" />
             <p className="font-bold text-base">{holding.ticker}</p>
-            <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
+            <span className="text-[11px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
               {ic(assetMeta.label)}
             </span>
             {holding.exchange && (
-              <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
+              <span className="text-[11px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
                 {holding.exchange}
               </span>
             )}
@@ -174,12 +175,12 @@ export default function HoldingCard({ holding, priceData, currentPrice, rateToRM
             {isGoldMyrGram && <span className="text-xs font-normal text-muted-foreground">/g</span>}
           </p>
           {priceData && holding.asset_type !== 'mutual_fund' && (
-            <p className={`text-xs ${dayChange >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+            <p className={`text-xs ${dayChange >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
               {dayChange >= 0 ? '+' : ''}{dayChange.toFixed(2)} ({dayChangePct.toFixed(2)}%)
             </p>
           )}
           {holding.asset_type === 'mutual_fund' && (
-            <p className="text-[10px] text-muted-foreground">手动 NAV</p>
+            <p className="text-[11px] text-muted-foreground">{L('手动 NAV')}</p>
           )}
         </div>
       </div>
@@ -187,21 +188,21 @@ export default function HoldingCard({ holding, priceData, currentPrice, rateToRM
       {/* Stats */}
       <div className="grid grid-cols-3 gap-2">
         <div>
-          <p className="text-[10px] text-muted-foreground">
-            {holding.ticker === 'KWSP-EPF' ? '累积 (RM)' : assetMeta.unitLabel}
+          <p className="text-[11px] text-muted-foreground">
+            {holding.ticker === 'KWSP-EPF' ? L('累积 (RM)') : assetMeta.unitLabel}
           </p>
           <p className="text-xs font-semibold">
             {holding.ticker === 'KWSP-EPF' ? `RM ${Number(holding.shares).toFixed(2)}` : holding.shares}
           </p>
         </div>
         <div>
-          <p className="text-[10px] text-muted-foreground">{t.stocks_avg_cost}</p>
+          <p className="text-[11px] text-muted-foreground">{t.stocks_avg_cost}</p>
           <p className="text-xs font-semibold">{currSymbol}{holding.avg_cost_price.toFixed(2)}</p>
         </div>
         <div>
-          <p className="text-[10px] text-muted-foreground">{t.stocks_market_value}</p>
+          <p className="text-[11px] text-muted-foreground">{t.stocks_market_value}</p>
           <p className="text-xs font-semibold">{currSymbol}{marketValue.toFixed(2)}</p>
-          {rateToRM && <p className="text-[10px] text-muted-foreground">≈ RM {(marketValue * rateToRM).toFixed(2)}</p>}
+          {rateToRM && <p className="text-[11px] text-muted-foreground">≈ RM {(marketValue * rateToRM).toFixed(2)}</p>}
         </div>
       </div>
 
@@ -212,7 +213,7 @@ export default function HoldingCard({ holding, priceData, currentPrice, rateToRM
           : 'bg-red-50 dark:bg-red-950/30'
       }`}>
         <p className="text-xs text-muted-foreground">{t.stocks_unrealized_pnl}</p>
-        <p className={`text-xs font-bold ${unrealizedPnl >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+        <p className={`text-xs font-bold ${unrealizedPnl >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
           {unrealizedPnl >= 0 ? '+' : ''}{currSymbol}{unrealizedPnl.toFixed(2)}{' '}
           ({unrealizedPct >= 0 ? '+' : ''}{unrealizedPct.toFixed(2)}%)
         </p>
@@ -238,7 +239,7 @@ export default function HoldingCard({ holding, priceData, currentPrice, rateToRM
             <button
               onClick={handleDelete}
               disabled={deleting}
-              className="flex-1 text-xs py-1.5 rounded-lg bg-red-500 text-white"
+              className="flex-1 text-xs py-1.5 rounded-lg bg-red-600 text-white"
             >
               <Icon e="⚠️" /> {t.confirm}
             </button>
@@ -252,7 +253,7 @@ export default function HoldingCard({ holding, priceData, currentPrice, rateToRM
         ) : (
           <button
             onClick={() => setConfirmDelete(true)}
-            className="flex-1 text-xs py-1.5 rounded-lg border border-border text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+            className="flex-1 text-xs py-1.5 rounded-lg border border-border text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
           >
             <Icon e="🗑️" /> {t.delete}
           </button>

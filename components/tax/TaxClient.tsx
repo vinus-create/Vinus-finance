@@ -63,7 +63,7 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, suggestions
           {/* Year navigation */}
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{t.tax_year_label}</p>
+              <p className="text-[11px] text-muted-foreground uppercase tracking-wide">{t.tax_year_label}</p>
               <p className="text-2xl font-bold">{year}</p>
             </div>
             <div className="flex gap-1.5">
@@ -85,7 +85,7 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, suggestions
 
           {/* BE / B toggle */}
           <div>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wide mb-1.5">{t.tax_form_label}</p>
+            <p className="text-[11px] text-muted-foreground uppercase tracking-wide mb-1.5">{t.tax_form_label}</p>
             <div className="grid grid-cols-2 gap-2">
               {(['BE', 'B'] as const).map(form => (
                 <button
@@ -99,7 +99,7 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, suggestions
                   }`}
                 >
                   <p className="text-sm font-bold">{form}</p>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
                     {form === 'BE' ? t.tax_form_be_hint : t.tax_form_b_hint}
                   </p>
                 </button>
@@ -113,12 +113,12 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, suggestions
           <div className="flex items-center justify-between mb-3">
             <TabsList className="grid grid-cols-3 flex-1 mr-2">
               <TabsTrigger value="reliefs" className="text-xs">{ic(t.tax_reliefs_tab)}</TabsTrigger>
-              <TabsTrigger value="payments" className="text-xs">缴税记录</TabsTrigger>
+              <TabsTrigger value="payments" className="text-xs">{L('缴税记录')}</TabsTrigger>
               <TabsTrigger value="estimator" className="text-xs">{ic(t.tax_estimate_tab)}</TabsTrigger>
             </TabsList>
             <Button
               size="sm"
-              className="bg-emerald-500 text-white hover:bg-emerald-600 h-8 text-xs shrink-0"
+              className="bg-emerald-700 text-white hover:bg-emerald-800 h-8 text-xs shrink-0"
               onClick={() => openAdd(null)}
             >
               {t.tax_add_btn}
@@ -149,7 +149,7 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, suggestions
             {totalRelief > 0 && (
               <div className="mt-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-center">
                 <p className="text-xs text-muted-foreground">{t.tax_total_relief}</p>
-                <p className="text-xl font-bold text-emerald-600">
+                <p className="text-xl font-bold text-emerald-700">
                   RM {totalRelief.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
                 </p>
               </div>

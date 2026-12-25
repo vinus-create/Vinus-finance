@@ -33,7 +33,7 @@ function downsample(rows: ChartPoint[], step: number): ChartPoint[] {
 }
 
 export default function LoanAmortChart({ loan }: Props) {
-  const { lang } = useLang()
+  const { L } = useLang()
   const [open, setOpen] = useState(false)
 
   const rows = useMemo(() => {
@@ -72,15 +72,8 @@ export default function LoanAmortChart({ loan }: Props) {
   const totalPrincipal = loan.principal_amount
   const interestRatio = (totalInterest / (totalPrincipal + totalInterest) * 100).toFixed(1)
 
-  // i18n labels
-  const labelBalance   = lang === 'zh' ? '余额' : lang === 'ms' ? 'Baki' : 'Balance'
-  const labelPrincipal = lang === 'zh' ? '累计本金' : lang === 'ms' ? 'Prinsipal' : 'Principal Paid'
-  const labelInterest  = lang === 'zh' ? '累计利息' : lang === 'ms' ? 'Faedah' : 'Interest Paid'
-  const labelMonth     = lang === 'zh' ? '第' : lang === 'ms' ? 'Bln' : 'Mo'
-  const labelMonthSuffix = lang === 'zh' ? '月' : ''
-  const labelToggle    = open
-    ? (lang === 'zh' ? '收起 ▲' : lang === 'ms' ? 'Tutup ▲' : 'Hide ▲')
-    : (lang === 'zh' ? '本金 vs 利息详情 ▼' : lang === 'ms' ? 'Jadual Bayaran ▼' : 'Principal vs Interest ▼')
+  const labelBalance = L('余额'), labelPrincipal = L('累计本金'), labelInterest = L('累计利息')
+  const labelToggle = open ? L('收起 ▲') : L('本金 vs 利息详情 ▼')
 
   return (
     <div className="border-t border-border pt-2 mt-1">
@@ -90,8 +83,8 @@ export default function LoanAmortChart({ loan }: Props) {
       >
         <span><Icon e="📊" /> {labelToggle}</span>
         {!open && totalInterest > 0 && (
-          <span className="text-orange-500 font-medium">
-            {lang === 'zh' ? `利息占 ${interestRatio}%` : lang === 'ms' ? `Faedah ${interestRatio}%` : `${interestRatio}% interest`}
+          <span className="text-orange-700 font-medium">
+            {L('利息占 {interestRatio}%', { interestRatio })}
           </span>
         )}
       </button>
@@ -101,19 +94,19 @@ export default function LoanAmortChart({ loan }: Props) {
           {/* Summary pills */}
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30">
-              <p className="text-[10px] text-muted-foreground">{labelPrincipal}</p>
-              <p className="text-xs font-bold text-emerald-600">
+              <p className="text-[11px] text-muted-foreground">{labelPrincipal}</p>
+              <p className="text-xs font-bold text-emerald-700">
                 RM {totalPrincipal.toLocaleString('en-MY', { minimumFractionDigits: 0 })}
               </p>
             </div>
             <div className="p-2 rounded-lg bg-orange-50 dark:bg-orange-950/30">
-              <p className="text-[10px] text-muted-foreground">{labelInterest}</p>
-              <p className="text-xs font-bold text-orange-500">
+              <p className="text-[11px] text-muted-foreground">{labelInterest}</p>
+              <p className="text-xs font-bold text-orange-700">
                 RM {Math.round(totalInterest).toLocaleString('en-MY')}
               </p>
             </div>
             <div className="p-2 rounded-lg bg-muted">
-              <p className="text-[10px] text-muted-foreground">{lang === 'zh' ? '利息比例' : lang === 'ms' ? 'Nisbah' : 'Int. Ratio'}</p>
+              <p className="text-[11px] text-muted-foreground">{L('利息比例')}</p>
               <p className="text-xs font-bold">{interestRatio}%</p>
             </div>
           </div>
@@ -138,7 +131,7 @@ export default function LoanAmortChart({ loan }: Props) {
                 <XAxis
                   dataKey="month"
                   tick={{ fontSize: 9 }}
-                  tickFormatter={m => `${labelMonth}${m}${labelMonthSuffix}`}
+                  tickFormatter={m => L('第 {n} 月', { n: m })}
                   interval="preserveStartEnd"
                   stroke="currentColor"
                   strokeOpacity={0.2}
@@ -155,7 +148,7 @@ export default function LoanAmortChart({ loan }: Props) {
                   formatter={(value) => [
                     `RM ${Number(value).toLocaleString('en-MY', { minimumFractionDigits: 2 })}`,
                   ]}
-                  labelFormatter={m => `${labelMonth} ${m}${labelMonthSuffix}`}
+                  labelFormatter={m => L('第 {n} 月', { n: Number(m) })}
                 />
                 <Legend
                   wrapperStyle={{ fontSize: 10, paddingTop: 4 }}
@@ -207,12 +200,8 @@ export default function LoanAmortChart({ loan }: Props) {
 
           {/* Current position note */}
           {monthsPaid > 0 && (
-            <p className="text-[10px] text-center text-muted-foreground">
-              {lang === 'zh'
-                ? `已还 ${monthsPaid} 个月，剩余 ${loan.remaining_months} 个月`
-                : lang === 'ms'
-                ? `${monthsPaid} bulan dibayar, ${loan.remaining_months} bulan lagi`
-                : `${monthsPaid} months paid, ${loan.remaining_months} remaining`}
+            <p className="text-[11px] text-center text-muted-foreground">
+              {L('已还 {paid} 个月，剩余 {left} 个月', { paid: monthsPaid, left: loan.remaining_months ?? 0 })}
             </p>
           )}
         </div>

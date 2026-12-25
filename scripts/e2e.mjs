@@ -75,6 +75,13 @@ try {
   assert.equal((await upload({ ...line('Receipt without date', 12), transaction_date: null }, 'image')).transactions[0].date_unknown, true)
   done('missing dates and amounts are marked')
 
+  // ── an answer that makes no sense reaches the owner on Telegram ──
+  await db('app_config', { method: 'POST', body: JSON.stringify([{ key: 'alert_user_id', value: UID }]) })
+  const broken = new FormData(); broken.set('type', 'pdf'); broken.set('file', new File(['%PDF-fake %%ANSWER{"transactions": [oops'], 's.pdf', { type: 'application/pdf' }))
+  assert.equal((await app('/api/ingest', { method: 'POST', body: broken })).status, 500)
+  assert.ok((await (await fetch(`${DB}/telegram-log`)).json()).some(m => m.chat_id === 4242 && /Reading a pdf/.test(m.text)), 'the owner hears about it')
+  done('a failure is reported on Telegram')
+
   // ── too big ──
   const big = await upload(statement([line('x', 1)]), 'pdf', 5 * 1024 * 1024)
   assert.equal(big.status, 413); assert.match(big.error, /4\.4 MB/)
@@ -108,7 +115,10 @@ try {
   for (const p of pages) for (const lang of ['zh', 'en', 'ms']) {
     const r = await app(p, { headers: { cookie: cookie.replace('lang=zh', `lang=${lang}`) } }), html = await r.text()
     assert.equal(r.status, 200, `${p} ${lang}`)
-    assert.ok(!/>(?:[^<]*\W)?(?:NaN|undefined|\[object Object\])\W/.test(html.replace(/<script[\s\S]*?<\/script>/g, '')), `${p} ${lang} shows NaN or undefined`)
+    const seen = html.replace(/<script[\s\S]*?<\/script>/g, '')
+    assert.ok(!/>(?:[^<]*\W)?(?:NaN|undefined|\[object Object\])\W/.test(seen), `${p} ${lang} shows NaN or undefined`)
+    // names the demo user typed in Chinese stay Chinese, and so does the language button
+    if (lang !== 'zh') assert.deepEqual(seen.replace(/房贷|车贷|旅行|猫粮|信用卡还款|中文/g, '').match(/[^<>"]*[\u3400-\u9fff][^<>"]*/g) ?? [], [], `${p} in ${lang} still has Chinese on it`)
   }
   done(`${pages.length} pages in 3 languages`)
   assert.equal((await app('/no-such-page')).status, 404)

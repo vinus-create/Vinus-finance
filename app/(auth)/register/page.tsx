@@ -102,7 +102,7 @@ export default function RegisterPage() {
 
         <div className="mt-6 text-center text-sm text-muted-foreground">
           {t.auth_has_account}{' '}
-          <Link href="/login" className="font-medium text-emerald-600 underline-offset-4 hover:underline">
+          <Link href="/login" className="font-medium text-emerald-700 underline-offset-4 hover:underline">
             {t.auth_login_link}
           </Link>
         </div>

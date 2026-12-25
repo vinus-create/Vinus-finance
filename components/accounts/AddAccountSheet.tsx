@@ -50,7 +50,7 @@ const ACCOUNT_TYPES: AccountType[] = ['bank', 'ewallet', 'investment', 'cash', '
 
 export default function AddAccountSheet({ open, onOpenChange, account }: Props) {
   const router = useRouter()
-  const { t } = useLang()
+  const { t, L } = useLang()
   const isEdit = !!account
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -113,7 +113,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
         .from('accounts').select('id').eq('user_id', user.id)
         .ilike('name', payload.name.replace(/[\\%_]/g, '\\$&'))  // exact, case-insensitive
       if ((sameName ?? []).some(a => a.id !== account?.id)) {
-        throw new Error(`已经有一个叫「${payload.name}」的户口了，请换个名字`)
+        throw new Error(L('已经有一个叫「{name}」的户口了，请换个名字', { name: payload.name }))
       }
 
       if (isEdit && account) {
@@ -123,7 +123,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
           const { error: re } = await supabase.rpc('rename_account', { p_account_id: account.id, p_new_name: payload.name })
           if (re) {
             throw new Error(/rename_account|function|schema cache/i.test(re.message)
-              ? '改名需要先在 Supabase 运行 v1.109 的数据库更新 SQL（否则历史交易会和户口断开）'
+              ? L('改名需要先在 Supabase 运行 v1.109 的数据库更新 SQL（否则历史交易会和户口断开）')
               : re.message)
           }
         }
@@ -154,7 +154,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
 
         const { error: remErr } = await supabase.from('reminders').insert({
           user_id: user.id,
-          title: `${form.name.trim()} 信用卡还款`,
+          title: L('{name} 信用卡还款', { name: form.name.trim() }),
           amount: Math.abs(balance),
           currency: 'MYR',
           due_date: dueDate,
@@ -164,7 +164,7 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
           notify_email: false,
           days_before: 3,
         })
-        if (remErr) toast.error('户口已保存，但还款提醒没有设好')
+        if (remErr) toast.error(L('户口已保存，但还款提醒没有设好'))
       }
 
       onOpenChange(false)
@@ -281,18 +281,18 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
           {/* Credit card extra fields */}
           {form.account_type === 'credit_card' && (
             <div className="space-y-3">
-              <p className="text-[10px] text-muted-foreground bg-muted px-3 py-2 rounded-lg">
-                <Icon e="💡" /> 如欠款请填负数余额，例如 -2500
+              <p className="text-[11px] text-muted-foreground bg-muted px-3 py-2 rounded-lg">
+                <Icon e="💡" />{' '}{L('如欠款请填负数余额，例如 -2500')}
               </p>
 
               {/* Due date */}
               <div className="space-y-1.5">
-                <Label className="text-xs">每月还款日（1–31）</Label>
+                <Label className="text-xs">{L('每月还款日（1–31）')}</Label>
                 <Input
                   type="number"
                   min={1}
                   max={31}
-                  placeholder="例：15"
+                  placeholder={L('例：15')}
                   value={form.due_day}
                   onChange={e => set('due_day', e.target.value)}
                   className="h-10 w-32"
@@ -303,9 +303,9 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
               {parseFloat(form.balance || '0') < 0 && form.due_day && (
                 <label className="flex items-center justify-between p-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 cursor-pointer">
                   <div>
-                    <p className="text-sm font-medium"><Icon e="🔔" /> 添加至账单提醒</p>
+                    <p className="text-sm font-medium"><Icon e="🔔" />{' '}{L('添加至账单提醒')}</p>
                     <p className="text-xs text-muted-foreground">
-                      每月 {form.due_day} 日前 3 天提醒还款 RM {Math.abs(parseFloat(form.balance || '0')).toFixed(2)}
+                      {L('每月 {due_day} 日前 3 天提醒还款 RM {x}', { due_day: form.due_day, x: Math.abs(parseFloat(form.balance || '0')).toFixed(2) })}
                     </p>
                   </div>
                   <button
@@ -330,10 +330,10 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
             </div>
           </label>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p className="text-xs text-red-600">{error}</p>}
 
           <Button
-            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+            className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
             onClick={handleSave}
             disabled={saving}
           >

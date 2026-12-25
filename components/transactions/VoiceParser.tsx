@@ -156,7 +156,7 @@ export default function VoiceParser({ onParsed }: Props) {
           {ic(analysing
             ? t.parser_analysing
             : recording
-            ? <span className="flex items-center gap-1.5 font-mono text-red-500">
+            ? <span className="flex items-center gap-1.5 font-mono text-red-600">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse inline-block" />
                 {formatSeconds(elapsed)} / {formatSeconds(MAX_SECONDS)}
               </span>
@@ -169,13 +169,13 @@ export default function VoiceParser({ onParsed }: Props) {
         <div className="rounded-xl bg-muted/60 p-3 space-y-1.5 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">{t.qa_voice_examples_title}</p>
           <p>🇲🇾 &ldquo;Tadi beli mcd, lapan ringgit lima puluh&rdquo;</p>
-          <p>🇨🇳 &ldquo;刚才买 grab food 二十块&rdquo;</p>
+          <p lang="zh"><Icon e="🗣️" /> &ldquo;刚才买 grab food 二十块&rdquo;</p>
           <p><Icon e="🌏" /> &ldquo;Paid tol RM4.20 just now lah&rdquo;</p>
           <p><Icon e="🗣️" /> &ldquo;Gaji masuk, tiga ribu lima ratus&rdquo;</p>
         </div>
       )}
 
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   )
 }

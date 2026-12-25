@@ -5,8 +5,10 @@ import PageHeader from '@/components/layout/PageHeader'
 import TidyClient from '@/components/tidy/TidyClient'
 import { selectAll } from '@/lib/utils/select-all'
 import type { TidyRow } from '@/lib/utils/tidy'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 export default async function TidyPage() {
+  const { L } = await getServerTranslations()
   const user = await getCachedUser()
   if (!user) redirect('/login')
   const supabase = await createClient()
@@ -33,7 +35,7 @@ export default async function TidyPage() {
 
   return (
     <div>
-      <PageHeader title="一分钟整理" showBack />
+      <PageHeader title={L('一分钟整理')} showBack />
       <TidyClient rows={rows} ownNames={ownNames} />
     </div>
   )

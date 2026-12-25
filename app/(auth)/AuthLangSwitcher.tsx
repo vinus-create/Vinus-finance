@@ -20,7 +20,7 @@ export default function AuthLangSwitcher() {
           onClick={() => setLang(code)}
           className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
             lang === code
-              ? 'bg-emerald-500 text-white'
+              ? 'bg-emerald-700 text-white'
               : 'bg-muted text-muted-foreground hover:bg-muted/70'
           }`}
         >

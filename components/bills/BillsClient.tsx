@@ -14,6 +14,7 @@ import { useFabAction } from '@/lib/hooks/useFabAction'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
 import { advanceDate } from '@/lib/utils/outlook'
+import { useLang } from '@/lib/i18n/LanguageProvider'
 
 interface Props {
   initialBills: MonthlyBill[]
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export default function BillsClient({ initialBills, recurring }: Props) {
+  const { L } = useLang()
   const router = useRouter()
   const [bills, setBills] = useState<MonthlyBill[]>(initialBills)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -33,16 +35,16 @@ export default function BillsClient({ initialBills, recurring }: Props) {
   function openEdit(b: MonthlyBill) { setEditingBill(b); setSheetOpen(true) }
 
   async function handleDelete(id: string) {
-    if (!confirm('确定要删除这个账单吗？')) return
+    if (!confirm(L('确定要删除这个账单吗？'))) return
     setDeletingId(id)
     try {
       const supabase = createClient()
       const { error } = await supabase.from('monthly_bills').update({ is_active: false }).eq('id', id)
       if (error) throw error
       setBills(prev => prev.filter(b => b.id !== id))
-      toast.success('账单已删除')
+      toast.success(L('账单已删除'))
     } catch {
-      toast.error('删除失败')
+      toast.error(L('删除失败'))
     } finally {
       setDeletingId(null)
     }
@@ -72,14 +74,14 @@ export default function BillsClient({ initialBills, recurring }: Props) {
       {bills.length === 0 ? (
         <EmptyState
           emoji="🧾"
-          title="没有每月账单"
-          body="添加固定账单，如电费、Unifi、水费等"
+          title={L('没有每月账单')}
+          body={L('添加固定账单，如电费、Unifi、水费等')}
         />
       ) : (
         <div className="space-y-5">
           {upcoming.length > 0 && (
             <section>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">本月待缴</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">{L('本月待缴')}</p>
               <div className="space-y-2">
                 {upcoming.map(b => <BillCard key={b.id} bill={b} onEdit={openEdit} onDelete={handleDelete} deletingId={deletingId} />)}
               </div>
@@ -87,7 +89,7 @@ export default function BillsClient({ initialBills, recurring }: Props) {
           )}
           {past.length > 0 && (
             <section>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">本月已过期</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">{L('本月已过期')}</p>
               <div className="space-y-2 opacity-60">
                 {past.map(b => <BillCard key={b.id} bill={b} onEdit={openEdit} onDelete={handleDelete} deletingId={deletingId} />)}
               </div>
@@ -113,6 +115,7 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
   onDelete: (id: string) => void
   deletingId: string | null
 }) {
+  const { L } = useLang()
   const today = nowMY().day
   const daysLeft = bill.due_day - today
   const isDue = daysLeft <= 3 && daysLeft >= 0
@@ -125,12 +128,12 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
     if (!bill.auto_deduct_account) return
     const freq = bill.frequency_months ?? 1
     const payAmount2 = Number(bill.amount) * freq
-    if (!confirm(`从「${bill.auto_deduct_account}」扣除 RM ${payAmount2.toFixed(2)}${freq > 1 ? ` (${freq}个月)` : ''}？`)) return
+    if (!confirm(L('从「{auto_deduct_account}」扣除 RM {payAmount2}{x}？', { auto_deduct_account: bill.auto_deduct_account, payAmount2: payAmount2.toFixed(2), x: freq > 1 ? L(' ({freq}个月)', { freq }) : '' }))) return
     setPaying(true)
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) throw new Error('未登录')
+      if (!user) throw new Error(L('未登录'))
 
       // Actual payment = monthly amount × frequency (e.g. quarterly = ×3)
       const freq = bill.frequency_months ?? 1
@@ -159,11 +162,11 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
       const { data: rem } = await supabase.from('reminders').select('id, due_date, frequency').eq('user_id', user.id).eq('status', 'active').eq('title', bill.name).lte('due_date', todayMY(7)).limit(1)
       if (rem?.[0]) {
         const { error: remErr } = await supabase.from('reminders').update({ due_date: advanceDate(rem[0].due_date, rem[0].frequency) }).eq('id', rem[0].id)
-        if (remErr) toast.error('已扣款，但提醒没有更新')
+        if (remErr) toast.error(L('已扣款，但提醒没有更新'))
       }
-      toast.success(`已从 ${bill.auto_deduct_account} 扣除 RM ${payAmount.toFixed(2)}`)
+      toast.success(L('已从 {auto_deduct_account} 扣除 RM {payAmount}', { auto_deduct_account: bill.auto_deduct_account, payAmount: payAmount.toFixed(2) }))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '扣款失败')
+      toast.error(err instanceof Error ? err.message : L('扣款失败'))
     } finally {
       setPaying(false)
     }
@@ -178,34 +181,34 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
           <p className="text-sm font-semibold truncate">{bill.name}</p>
           <div className="flex items-center gap-2 mt-0.5">
             <span className="text-xs text-muted-foreground">
-            {freq === 1 ? '每月' : freq === 12 ? '每年' : `每${freq}个月`} {bill.due_day} 日
+            {L('{x} {due_day} 日', { x: freq === 1 ? L('每月') : freq === 12 ? L('每年') : L('每{freq}个月', { freq }), due_day: bill.due_day })}
           </span>
-            {isDue && <span className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-medium"><Icon e="⚡" /> {daysLeft === 0 ? '今天到期' : `${daysLeft} 天后`}</span>}
-            {isOverdue && <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">已过</span>}
+            {isDue && <span className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-medium"><Icon e="⚡" /> {daysLeft === 0 ? L('今天到期') : L('{daysLeft} 天后', { daysLeft })}</span>}
+            {isOverdue && <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">{L('已过')}</span>}
           </div>
           <div className="flex gap-2 mt-1 flex-wrap">
-            {bill.auto_remind && <span className="text-[10px] text-blue-500"><Icon e="🔔" /> 提醒</span>}
+            {bill.auto_remind && <span className="text-[11px] text-blue-600"><Icon e="🔔" />{' '}{L('提醒')}</span>}
             {bill.auto_deduct_account && (
-              <span className="text-[10px] text-emerald-600"><Icon e="💳" /> {bill.auto_deduct_account}</span>
+              <span className="text-[11px] text-emerald-700"><Icon e="💳" /> {bill.auto_deduct_account}</span>
             )}
           </div>
         </div>
 
         <div className="text-right shrink-0">
-          <p className="text-sm font-bold text-red-500">−RM {payAmount.toFixed(2)}</p>
+          <p className="text-sm font-bold text-red-600">−RM {payAmount.toFixed(2)}</p>
         {freq > 1 && (
-          <p className="text-[10px] text-muted-foreground">月均 RM {Number(bill.amount).toFixed(2)}</p>
+          <p className="text-[11px] text-muted-foreground">{L('月均 RM {amount}', { amount: Number(bill.amount).toFixed(2) })}</p>
         )}
           <div className="flex gap-1.5 mt-2 justify-end">
             <button onClick={() => onEdit(bill)} className="text-xs px-2.5 py-1 rounded-lg bg-muted hover:bg-muted/70 transition-colors">
-              编辑
+              {L('编辑')}
             </button>
             <button
               onClick={() => onDelete(bill.id)}
               disabled={deletingId === bill.id}
-              className="text-xs px-2.5 py-1 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 dark:bg-red-950/30 transition-colors"
+              className="text-xs px-2.5 py-1 rounded-lg bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/30 transition-colors"
             >
-              删除
+              {L('删除')}
             </button>
           </div>
         </div>
@@ -216,9 +219,9 @@ function BillCard({ bill, onEdit, onDelete, deletingId }: {
         <button
           onClick={handlePay}
           disabled={paying}
-          className="w-full py-2.5 text-xs font-semibold bg-emerald-500 text-white hover:bg-emerald-600 active:scale-[0.99] transition-all"
+          className="w-full py-2.5 text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 active:scale-[0.99] transition-all"
         >
-          {ic(paying ? '扣款中...' : `💳 从 ${bill.auto_deduct_account} 扣款 RM ${payAmount.toFixed(2)}`)}
+          {ic(paying ? L('扣款中...') : L('💳 从 {auto_deduct_account} 扣款 RM {payAmount}', { auto_deduct_account: bill.auto_deduct_account, payAmount: payAmount.toFixed(2) }))}
         </button>
       )}
     </div>

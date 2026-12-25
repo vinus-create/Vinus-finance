@@ -29,7 +29,7 @@ interface Props {
 type Tab = 'portfolio' | 'watchlist' | 'history'
 
 export default function StocksClient({ holdings, trades, watchlist }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const { setFabAction } = useFab()
   const [tab, setTab] = useState<Tab>('portfolio')
   const [prices, setPrices] = useState<Record<string, PriceData | null>>({})
@@ -126,24 +126,24 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <p className="text-[10px] text-muted-foreground">{t.stocks_total_cost}</p>
+              <p className="text-[11px] text-muted-foreground">{t.stocks_total_cost}</p>
               <p className="text-xs font-semibold">{rm(totalCost)}</p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground">{t.stocks_total_gain}</p>
-              <p className={`text-xs font-semibold ${totalGain >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+              <p className="text-[11px] text-muted-foreground">{t.stocks_total_gain}</p>
+              <p className={`text-xs font-semibold ${totalGain >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
                 {totalGain >= 0 ? '+' : '−'}{rm(Math.abs(totalGain))}
               </p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground">{t.stocks_return}</p>
-              <p className={`text-xs font-semibold ${totalGainPct >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+              <p className="text-[11px] text-muted-foreground">{t.stocks_return}</p>
+              <p className={`text-xs font-semibold ${totalGainPct >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
                 {totalGainPct >= 0 ? '+' : ''}{totalGainPct.toFixed(2)}%
               </p>
             </div>
           </div>
           <p className="mt-3 text-[11px] text-muted-foreground">
-            {unknown.length > 0 ? `${unknown.join('、')} 汇率还没拿到，这些没算进总数。` : '外币已按今天的汇率换成 RM。'}净资产按「户口」余额算，这里不会重复加。
+            {L('{x}净资产按「户口」余额算，这里不会重复加。', { x: unknown.length > 0 ? L('{unknown} 汇率还没拿到，这些没算进总数。', { unknown: unknown.join('、') }) : L('外币已按今天的汇率换成 RM。') })}
           </p>
         </div>
       )}
@@ -156,7 +156,7 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
             onClick={() => setTab(key)}
             className={`flex-1 py-2 text-xs rounded-xl font-medium transition-colors ${
               tab === key
-                ? 'bg-emerald-500 text-white'
+                ? 'bg-emerald-700 text-white'
                 : 'bg-muted text-muted-foreground hover:bg-muted/70'
             }`}
           >
@@ -204,7 +204,7 @@ export default function StocksClient({ holdings, trades, watchlist }: Props) {
                 {trades.map(trade => (
                   <div key={trade.id} className="flex items-center justify-between p-3 rounded-xl bg-card border border-border">
                     <div className="flex items-center gap-3">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                         trade.trade_type === 'buy'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
                           : 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400'

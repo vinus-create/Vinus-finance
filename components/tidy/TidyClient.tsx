@@ -46,7 +46,7 @@ const original = (r: TidyRow): TidyPatch => ({
 
 export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNames: string[] }) {
   const router = useRouter()
-  const { lang } = useLang()
+  const { lang, L } = useLang()
   const customCats = useCustomCategories()
   const [done, setDone] = useState<Set<string>>(new Set())        // row ids
   const [skipped, setSkipped] = useState<Set<string>>(new Set())  // group ids
@@ -63,12 +63,12 @@ export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNam
     return (
       <EmptyState
         emoji={groups.length ? '👌' : '🎉'}
-        title={groups.length ? `跳过了 ${groups.length} 组` : '全部整理好了'}
-        body={groups.length ? '想起来是什么了，再回来归类' : '以后导入会照你的选择自动归类'}
+        title={groups.length ? L('跳过了 {n} 组', { n: groups.length }) : L('全部整理好了')}
+        body={groups.length ? L('想起来是什么了，再回来归类') : L('以后导入会照你的选择自动归类')}
         action={
           <div className="flex gap-2">
-            {groups.length > 0 && <button onClick={() => setSkipped(new Set())} className="h-11 px-5 rounded-xl border border-border text-sm">再看一次</button>}
-            <Link href="/dashboard" onClick={() => router.refresh()} className="h-11 px-5 rounded-xl bg-emerald-600 text-white text-sm flex items-center">回首页</Link>
+            {groups.length > 0 && <button onClick={() => setSkipped(new Set())} className="h-11 px-5 rounded-xl border border-border text-sm">{L('再看一次')}</button>}
+            <Link href="/dashboard" onClick={() => router.refresh()} className="h-11 px-5 rounded-xl bg-emerald-700 text-white text-sm flex items-center">{L('回首页')}</Link>
           </div>
         }
       />
@@ -79,7 +79,7 @@ export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNam
   const canRemember = g.key.length >= 5 && !VAGUE.test(g.key)
   const hint = suggest(g, ownNames)
   const all = [
-    { value: OWN_TRANSFER, icon: '🔄', label: '自己的钱' },
+    { value: OWN_TRANSFER, icon: '🔄', label: L('自己的钱') },
     ...(g.type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES)
       .filter(c => !c.value.startsWith('other_'))
       .map(c => ({ value: c.value as string, icon: c.icon, label: getCategoryLabel(c.value, g.type, lang) })),
@@ -109,21 +109,21 @@ export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNam
         ruleId = data?.id ?? null
       }
       next(picked)
-      toast.success(`${picked.length} 笔 → ${label}`, {
+      toast.success(L('{n} 笔 → {label}', { n: picked.length, label }), {
         duration: 8000,
         action: {
-          label: '撤销',
+          label: L('撤销'),
           onClick: async () => {
             try {
               await writePatches(picked, original)
               if (ruleId) await createClient().from('category_rules').delete().eq('id', ruleId)
               setDone(prev => { const s = new Set(prev); picked.forEach(r => s.delete(r.id)); return s })
-            } catch { toast.error('撤销失败，请到交易页检查') }
+            } catch { toast.error(L('撤销失败，请到交易页检查')) }
           },
         },
       })
     } catch {
-      toast.error('没有保存成功，请再试一次')
+      toast.error(L('没有保存成功，请再试一次'))
     } finally {
       setBusy(false)
     }
@@ -142,24 +142,24 @@ export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNam
       <div className="h-1.5 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={total - groups.length}>
         <div className="h-full bg-emerald-600 transition-all" style={{ width: `${((total - groups.length) / total) * 100}%` }} />
       </div>
-      <p className="text-xs text-muted-foreground mt-2">还有 {queue.length} 组，从金额最大的开始</p>
+      <p className="text-xs text-muted-foreground mt-2">{L('还有 {n} 组，从金额最大的开始', { n: queue.length })}</p>
 
       <div className="mt-4 p-5 rounded-2xl bg-card border border-border">
         <p className="text-xs text-muted-foreground">
-          {g.type === 'expense' ? '钱出去' : '钱进来'} · {ic(g.business ? '🏪 生意' : '👤 个人')} · {g.rows.length} 笔
+          {g.type === 'expense' ? L('钱出去') : L('钱进来')} · {ic(g.business ? L('🏪 生意') : L('👤 个人'))}{' '}{L('· {n} 笔', { n: g.rows.length })}
         </p>
-        <h2 className="text-lg font-semibold mt-1 break-words">{g.name}</h2>
-        <p className={`text-3xl font-bold tabular-nums ${g.type === 'income' ? 'text-emerald-600' : ''}`}>{rm(g.total)}</p>
+        <h2 className="text-lg font-semibold mt-1 break-words">{L(g.name)}</h2>
+        <p className={`text-3xl font-bold tabular-nums ${g.type === 'income' ? 'text-emerald-700' : ''}`}>{rm(g.total)}</p>
         <ul className="mt-3 divide-y divide-border">{g.rows.slice(0, 2).map(line)}</ul>
         {g.rows.length > 2 && (
           <details>
-            <summary className="py-1.5 text-xs text-muted-foreground cursor-pointer">看全部 {g.rows.length} 笔</summary>
+            <summary className="py-1.5 text-xs text-muted-foreground cursor-pointer">{L('看全部 {n} 笔', { n: g.rows.length })}</summary>
             <ul className="divide-y divide-border">{g.rows.slice(2).map(line)}</ul>
           </details>
         )}
       </div>
 
-      <p className="text-sm font-semibold mt-5 mb-2">这是什么钱？</p>
+      <p className="text-sm font-semibold mt-5 mb-2">{L('这是什么钱？')}</p>
       <div className="grid grid-cols-4 gap-2">
         {tiles.map(c => (
           <button key={c.value} onClick={() => pick(c.value, c.label)} disabled={busy}
@@ -167,23 +167,23 @@ export default function TidyClient({ rows, ownNames }: { rows: TidyRow[]; ownNam
               c.value === hint ? 'border-emerald-600 border-2 bg-emerald-50 dark:bg-emerald-950/40' : 'border-border bg-card'}`}>
             <IconTile e={c.icon} />
             <span className="text-[11px] leading-tight text-center">{ic(c.label)}</span>
-            {c.value === hint && <span className="text-[10px] text-emerald-700 dark:text-emerald-400">看起来是</span>}
+            {c.value === hint && <span className="text-[11px] text-emerald-700 dark:text-emerald-400">{L('看起来是')}</span>}
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground mt-2"><Icon e="🔄" /> 自己的钱：提给自己、还卡、转去另一个户口，不算收入也不算支出，户口余额不变。</p>
+      <p className="text-xs text-muted-foreground mt-2"><Icon e="🔄" />{' '}{L('自己的钱：提给自己、还卡、转去另一个户口，不算收入也不算支出，户口余额不变。')}</p>
 
       {canRemember && (
         <label className="flex items-center gap-2 mt-4 text-sm">
           <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} className="w-5 h-5 accent-emerald-600" />
-          以后有「{g.key}」都这样归类
+          {L('以后有「{key}」都这样归类', { key: g.key })}
         </label>
       )}
 
       <div className="grid grid-cols-2 gap-3 mt-4">
-        <button onClick={() => setShowAll(v => !v)} className="h-11 rounded-xl border border-border text-sm">{showAll ? '收起' : '更多类别'}</button>
+        <button onClick={() => setShowAll(v => !v)} className="h-11 rounded-xl border border-border text-sm">{showAll ? L('收起') : L('更多类别')}</button>
         <button onClick={() => { setSkipped(prev => new Set(prev).add(id)); setShowAll(false); setRemember(true) }} disabled={busy}
-          className="h-11 rounded-xl border border-border text-sm">先跳过</button>
+          className="h-11 rounded-xl border border-border text-sm">{L('先跳过')}</button>
       </div>
     </div>
   )

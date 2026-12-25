@@ -91,8 +91,8 @@ export default function NotificationSettings() {
   const statusConfig: Record<PushState, { badge: string; color: string; desc: string }> = {
     loading:      { badge: '…',    color: 'text-muted-foreground', desc: '' },
     unsupported:  { badge: t.notify_unsupported,  color: 'text-muted-foreground', desc: t.notify_unsupported_desc },
-    denied:       { badge: t.notify_denied,        color: 'text-red-500',          desc: t.notify_denied_desc },
-    subscribed:   { badge: t.notify_enabled,       color: 'text-emerald-600',      desc: t.notify_enabled_desc },
+    denied:       { badge: t.notify_denied,        color: 'text-red-700',          desc: t.notify_denied_desc },
+    subscribed:   { badge: t.notify_enabled,       color: 'text-emerald-700',      desc: t.notify_enabled_desc },
     unsubscribed: { badge: t.notify_disabled,      color: 'text-muted-foreground', desc: t.notify_disabled_desc },
   }
 
@@ -107,7 +107,7 @@ export default function NotificationSettings() {
             <span className="text-base"><Icon e="🔔" /></span>
             <p className="text-sm font-medium">{t.settings_push_title}</p>
             {pushState !== 'loading' && (
-              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-muted ${cfg.color}`}>
+              <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-muted ${cfg.color}`}>
                 {cfg.badge}
               </span>
             )}
@@ -130,7 +130,7 @@ export default function NotificationSettings() {
           <button
             onClick={enablePush}
             disabled={working}
-            className="ml-3 shrink-0 text-xs px-3 py-1.5 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors font-medium"
+            className="ml-3 shrink-0 text-xs px-3 py-1.5 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors font-medium"
           >
             {working ? '…' : t.notify_enable_btn}
           </button>

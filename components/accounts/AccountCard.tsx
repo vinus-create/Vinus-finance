@@ -15,7 +15,7 @@ interface Props {
 }
 
 export default function AccountCard({ account, onEdit }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const router = useRouter()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -64,11 +64,11 @@ export default function AccountCard({ account, onEdit }: Props) {
       {/* Right: balance + actions */}
       <div className="flex items-center gap-2 shrink-0">
         <div className="text-right">
-          <p className={`text-sm font-bold ${isNegative ? 'text-red-500' : ''}`}>
+          <p className={`text-sm font-bold ${isNegative ? 'text-red-600' : ''}`}>
             {isNegative ? '-' : ''}RM {Math.abs(account.balance).toLocaleString('en-MY', { minimumFractionDigits: 2 })}
           </p>
           {!account.include_in_net_worth && (
-            <p className="text-[10px] text-muted-foreground">不算进净资产</p>
+            <p className="text-[11px] text-muted-foreground">{L('不算进净资产')}</p>
           )}
         </div>
 
@@ -86,13 +86,13 @@ export default function AccountCard({ account, onEdit }: Props) {
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="text-[10px] px-2 py-1 rounded-lg bg-red-500 text-white"
+                className="text-[11px] px-2 py-1 rounded-lg bg-red-600 text-white"
               >
                 ✓
               </button>
               <button
                 onClick={() => setConfirmDelete(false)}
-                className="text-[10px] px-2 py-1 rounded-lg border border-border"
+                className="text-[11px] px-2 py-1 rounded-lg border border-border"
               >
                 ✕
               </button>

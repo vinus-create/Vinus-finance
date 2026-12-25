@@ -236,10 +236,10 @@ export default function AddReminderSheet({ open, onOpenChange, reminder }: Props
             </div>
           </div>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p className="text-xs text-red-600">{error}</p>}
 
           <Button
-            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+            className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
             onClick={handleSave}
             disabled={saving}
           >

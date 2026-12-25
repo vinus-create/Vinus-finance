@@ -10,6 +10,7 @@ import { todayMY, nowMY } from '@/lib/utils/date'
 import { toast } from 'sonner'
 import type { Account } from '@/lib/types/app.types'
 import { Icon, ic, IconTile } from '@/components/ui/icon'
+import { useLang } from '@/lib/i18n/LanguageProvider'
 
 const BILL_PRESETS = [
   { emoji: '💡', name: 'TNB (Electricity)', category: 'electricity_tnb' },
@@ -49,6 +50,7 @@ interface Props {
 }
 
 export default function AddBillSheet({ open, onOpenChange, onSaved, editing, prefill }: Props) {
+  const { L } = useLang()
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [dueDay, setDueDay] = useState('1')
@@ -106,7 +108,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) throw new Error('未登录')
+      if (!user) throw new Error(L('未登录'))
 
       const payload = {
         user_id: user.id,
@@ -161,14 +163,14 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
               notify_email: false,
               days_before: 3,
             })
-        if (remErr) toast.error('账单已保存，但提醒没有设好')
+        if (remErr) toast.error(L('账单已保存，但提醒没有设好'))
       }
 
-      toast.success(editing ? '账单已更新' : '账单已添加')
+      toast.success(editing ? L('账单已更新') : L('账单已添加'))
       onSaved()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '保存失败')
+      toast.error(err instanceof Error ? err.message : L('保存失败'))
     } finally {
       setSaving(false)
     }
@@ -178,14 +180,14 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="rounded-t-2xl max-h-[90dvh] overflow-y-auto">
         <SheetHeader className="px-4 pt-2">
-          <SheetTitle>{editing ? '编辑账单' : '添加每月账单'}</SheetTitle>
+          <SheetTitle>{editing ? L('编辑账单') : L('添加每月账单')}</SheetTitle>
         </SheetHeader>
 
         <div className="px-4 pb-6 space-y-4 mt-3">
           {/* Presets */}
           {!editing && (
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">快选</Label>
+              <Label className="text-xs text-muted-foreground">{L('快选')}</Label>
               <div className="flex flex-wrap gap-2">
                 {BILL_PRESETS.map(p => (
                   <button
@@ -193,7 +195,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
                     onClick={() => selectPreset(p)}
                     className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-xl border transition-colors ${
                       emoji === p.emoji && category === p.category
-                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
                         : 'border-border hover:bg-muted'
                     }`}
                   >
@@ -208,14 +210,14 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
           {/* Name + emoji */}
           <div className="flex gap-2">
             <div className="w-16 space-y-1.5">
-              <Label className="text-xs text-muted-foreground">图标</Label>
+              <Label className="text-xs text-muted-foreground">{L('图标')}</Label>
               <IconTile e={emoji} className="size-11 text-xl" />
             </div>
             <div className="flex-1 space-y-1.5">
-              <Label className="text-xs text-muted-foreground">账单名称</Label>
+              <Label className="text-xs text-muted-foreground">{L('账单名称')}</Label>
               <Input
                 className="h-11"
-                placeholder="例：TNB 电费"
+                placeholder={L('例：TNB 电费')}
                 value={name}
                 onChange={e => setName(e.target.value)}
               />
@@ -225,7 +227,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
           {/* Amount + due day */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">金额 (RM)</Label>
+              <Label className="text-xs text-muted-foreground">{L('金额 (RM)')}</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -236,7 +238,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">每月几号到期</Label>
+              <Label className="text-xs text-muted-foreground">{L('每月几号到期')}</Label>
               <Input
                 type="number"
                 min={1}
@@ -251,7 +253,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
 
           {/* Payment frequency */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">缴付频率</Label>
+            <Label className="text-xs text-muted-foreground">{L('缴付频率')}</Label>
             <div className="flex flex-wrap gap-2">
               {[1,2,3,4,6,12].map(m => (
                 <button
@@ -259,25 +261,25 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
                   onClick={() => setFrequencyMonths(m)}
                   className={`text-xs px-3 py-2 rounded-xl border font-medium transition-colors ${
                     frequencyMonths === m
-                      ? 'bg-emerald-500 border-emerald-500 text-white'
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
                       : 'border-border hover:bg-muted'
                   }`}
                 >
-                  {m === 1 ? '每月' : m === 12 ? '每年' : `每 ${m} 个月`}
+                  {m === 1 ? L('每月') : m === 12 ? L('每年') : L('每 {m} 个月', { m })}
                 </button>
               ))}
             </div>
             {/* Preview: actual payment per occurrence */}
             {parseFloat(amount) > 0 && (
               <div className="text-xs text-muted-foreground bg-muted px-3 py-2 rounded-lg">
-                每次缴付：
+                {L('每次缴付：')}
                 <span className="font-semibold text-foreground">
                   {frequencyMonths === 1
                     ? `RM ${parseFloat(amount).toFixed(2)}`
                     : `RM ${parseFloat(amount).toFixed(2)} × ${frequencyMonths} = RM ${(parseFloat(amount) * frequencyMonths).toFixed(2)}`}
                 </span>
                 {frequencyMonths > 1 && (
-                  <span className="ml-2 text-muted-foreground">（月均 RM {parseFloat(amount).toFixed(2)}）</span>
+                  <span className="ml-2 text-muted-foreground">{L('（月均 RM {amount}）', { amount: parseFloat(amount).toFixed(2) })}</span>
                 )}
               </div>
             )}
@@ -285,9 +287,9 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
 
           {/* Notes */}
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">备注（选填）</Label>
+            <Label className="text-xs text-muted-foreground">{L('备注（选填）')}</Label>
             <Input
-              placeholder="例：CIMB 自动扣"
+              placeholder={L('例：CIMB 自动扣')}
               value={notes}
               onChange={e => setNotes(e.target.value)}
               className="h-10"
@@ -298,8 +300,8 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
           <div className="space-y-3 p-3 rounded-xl bg-muted">
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <p className="text-sm font-medium"><Icon e="🔔" /> 添加至账单提醒</p>
-                <p className="text-xs text-muted-foreground">到期前 3 天提醒</p>
+                <p className="text-sm font-medium"><Icon e="🔔" />{' '}{L('添加至账单提醒')}</p>
+                <p className="text-xs text-muted-foreground">{L('到期前 3 天提醒')}</p>
               </div>
               <button
                 onClick={() => setAutoRemind(v => !v)}
@@ -313,18 +315,18 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
           {/* Auto-deduct account */}
           <div className="space-y-2 p-3 rounded-xl bg-muted">
             <div>
-              <p className="text-sm font-medium"><Icon e="💳" /> 自动扣户口（选填）</p>
-              <p className="text-xs text-muted-foreground">选择扣款户口后，在账单列表可一键扣除</p>
+              <p className="text-sm font-medium"><Icon e="💳" />{' '}{L('自动扣户口（选填）')}</p>
+              <p className="text-xs text-muted-foreground">{L('选择扣款户口后，在账单列表可一键扣除')}</p>
             </div>
             {accounts.length > 0 ? (
               <div className="flex flex-wrap gap-2 mt-2">
                 <button
                   onClick={() => setAutoDeductAccount('')}
                   className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                    !autoDeductAccount ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-background'
+                    !autoDeductAccount ? 'bg-emerald-700 border-emerald-700 text-white' : 'border-border hover:bg-background'
                   }`}
                 >
-                  不设定
+                  {L('不设定')}
                 </button>
                 {accounts.map(acct => (
                   <button
@@ -332,7 +334,7 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
                     onClick={() => setAutoDeductAccount(acct.name)}
                     className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
                       autoDeductAccount === acct.name
-                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
                         : 'border-border hover:bg-background'
                     }`}
                   >
@@ -341,16 +343,16 @@ export default function AddBillSheet({ open, onOpenChange, onSaved, editing, pre
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground mt-1">请先在户口页面添加户口</p>
+              <p className="text-xs text-muted-foreground mt-1">{L('请先在户口页面添加户口')}</p>
             )}
           </div>
 
           <Button
-            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+            className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
             onClick={handleSave}
             disabled={saving || !name.trim() || !amount}
           >
-            {ic(saving ? '保存中...' : editing ? '更新账单' : '✅ 添加账单')}
+            {ic(saving ? L('保存中...') : editing ? L('更新账单') : L('✅ 添加账单'))}
           </Button>
         </div>
       </SheetContent>

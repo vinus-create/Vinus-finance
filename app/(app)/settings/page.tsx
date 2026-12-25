@@ -20,7 +20,7 @@ export default async function SettingsPage() {
   if (!user) redirect('/login')
   const supabase = await createClient()
 
-  const { t } = await getServerTranslations()
+  const { t, L } = await getServerTranslations()
 
   const { data: profile } = await supabase
     .from('profiles')
@@ -59,7 +59,7 @@ export default async function SettingsPage() {
         <Card className="border-0 shadow-sm">
           <CardContent className="pt-4 pb-4 space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-              <Icon e="🏷️" /> 自定义分类
+              <Icon e="🏷️" />{' '}{L('自定义分类')}
             </p>
             <CategoryManager />
           </CardContent>
@@ -68,7 +68,7 @@ export default async function SettingsPage() {
         <Card className="border-0 shadow-sm">
           <CardContent className="pt-4 pb-4 space-y-3">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-              <Icon e="⚙️" /> 自动归类规则
+              <Icon e="⚙️" />{' '}{L('自动归类规则')}
             </p>
             <RuleManager />
           </CardContent>
@@ -89,7 +89,7 @@ export default async function SettingsPage() {
             <Separator />
             <Link
               href="/settings/changelog"
-              className="flex items-center justify-between text-sm hover:text-emerald-600 transition-colors"
+              className="flex items-center justify-between text-sm hover:text-emerald-700 transition-colors"
             >
               <span><Icon e="📋" /> {t.settings_changelog}</span>
               <span className="text-muted-foreground text-xs">›</span>

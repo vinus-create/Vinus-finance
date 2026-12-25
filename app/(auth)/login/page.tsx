@@ -151,7 +151,7 @@ export default function LoginPage() {
 
         <div className="mt-6 text-center text-sm text-muted-foreground">
           {t.auth_no_account}{' '}
-          <Link href="/register" className="font-medium text-emerald-600 underline-offset-4 hover:underline">
+          <Link href="/register" className="font-medium text-emerald-700 underline-offset-4 hover:underline">
             {t.auth_register_link}
           </Link>
         </div>

@@ -8,6 +8,11 @@ export const DATE_LOCALE: Record<LangCode, string> = {
   zh: 'zh-CN',
 }
 
+/** '2026-12-15' → 12月15日 · 15 Dec · 15 Dis */
+export const dayMonth = (lang: LangCode, day: string) => new Date(`${day}T00:00:00`).toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short' })
+/** '2026-12' → 12月 · Dec · Dis */
+export const monthName = (lang: LangCode, month: string) => new Date(`${month}-01T00:00:00`).toLocaleDateString(DATE_LOCALE[lang], { month: 'short' })
+
 export interface Translations {
   // ── Auth ─────────────────────────────────────
   auth_tagline: string

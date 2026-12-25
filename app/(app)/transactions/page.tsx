@@ -27,7 +27,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
   if (!user) redirect('/login')
   const supabase = await createClient()
 
-  const { t, lang } = await getServerTranslations()
+  const { t, lang, L } = await getServerTranslations()
 
   // Parse month param, default to current month
   // Malaysia calendar, not the server's UTC (else 00:00–07:59 MYT on the 1st shows last month)
@@ -146,7 +146,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
               href={href}
               className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
                 ledgerFilter === key
-                  ? 'bg-emerald-500 border-emerald-500 text-white font-semibold'
+                  ? 'bg-emerald-700 border-emerald-700 text-white font-semibold'
                   : 'border-border text-muted-foreground hover:bg-muted'
               }`}
             >
@@ -164,7 +164,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
       {/* Month summary strip */}
       {(txns?.length ?? 0) > 0 && (
         <div className="flex gap-4 px-4 py-2.5 text-sm border-b border-border bg-muted/30">
-          <span className="text-emerald-600 font-semibold">
+          <span className="text-emerald-700 font-semibold">
             + RM {totalIncome.toFixed(2)}
           </span>
           <span className="text-muted-foreground">−</span>
@@ -173,7 +173,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
           </span>
           <span className="text-muted-foreground ml-auto">
             {txns?.length} {t.txn_records}
-            {foreignCount > 0 && <span className="ml-1 text-amber-600">（{foreignCount} 笔外币未计入合计）</span>}
+            {foreignCount > 0 && <span className="ml-1 text-amber-700">{L('（{foreignCount} 笔外币未计入合计）', { foreignCount })}</span>}
           </span>
         </div>
       )}

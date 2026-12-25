@@ -22,7 +22,7 @@ const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigit
 const TYPE_ORDER = ['bank', 'ewallet', 'investment', 'cash', 'credit_card', 'other'] as const
 
 export default function AccountsClient({ accounts, worth }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const [addOpen, setAddOpen] = useState(false)
   const [editAccount, setEditAccount] = useState<Account | undefined>()
   useFabAction(() => setAddOpen(true))
@@ -51,7 +51,7 @@ export default function AccountsClient({ accounts, worth }: Props) {
       {/* ── Net Worth Summary ── */}
       <div className="mx-4 mt-4 p-4 rounded-2xl bg-card border border-border">
         <p className="text-xs text-muted-foreground mb-1">{t.accounts_net_worth}</p>
-        <p className={`text-3xl font-bold tabular-nums mb-4 ${worth.total >= 0 ? 'text-foreground' : 'text-red-600'}`}>
+        <p className={`text-3xl font-bold tabular-nums mb-4 ${worth.total >= 0 ? 'text-foreground' : 'text-red-700'}`}>
           {worth.total < 0 && '−'}{rm(Math.abs(worth.total))}
         </p>
         <div className="grid grid-cols-2 gap-3">
@@ -61,7 +61,7 @@ export default function AccountsClient({ accounts, worth }: Props) {
           </div>
           <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/30">
             <p className="text-xs text-muted-foreground">{t.accounts_total_liabilities}</p>
-            <p className="text-sm font-bold text-red-600 dark:text-red-400 tabular-nums">{rm(owe)}</p>
+            <p className="text-sm font-bold text-red-700 dark:text-red-400 tabular-nums">{rm(owe)}</p>
           </div>
         </div>
         {have + owe > 0 && (
@@ -72,7 +72,7 @@ export default function AccountsClient({ accounts, worth }: Props) {
         {!worth.complete && (
           <Link href="/assets" className="mt-3 flex items-center gap-3 p-3 min-h-11 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300 text-xs">
             <IconTile e="🏠" className="size-9 text-base" />
-            <span className="flex-1">贷款 {rm(worth.loans)} 还没算进来。填上房子和车现在值多少，净资产才完整</span>
+            <span className="flex-1">{L('贷款 {loans} 还没算进来。填上房子和车现在值多少，净资产才完整', { loans: rm(worth.loans) })}</span>
             <ChevronRight className="size-4 shrink-0" />
           </Link>
         )}
@@ -103,7 +103,7 @@ export default function AccountsClient({ accounts, worth }: Props) {
                       {typeLabel[type]}
                     </span>
                   </div>
-                  <span className={`text-xs font-semibold ${subtotal < 0 ? 'text-red-500' : 'text-muted-foreground'}`}>
+                  <span className={`text-xs font-semibold ${subtotal < 0 ? 'text-red-700' : 'text-muted-foreground'}`}>
                     RM {subtotal.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
                   </span>
                 </div>

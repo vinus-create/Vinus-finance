@@ -24,7 +24,7 @@ export default async function AccountDetailPage({ params, searchParams }: Props)
   if (!user) redirect('/login')
 
   const supabase = await createClient()
-  const { t, lang } = await getServerTranslations()
+  const { t, lang, L } = await getServerTranslations()
 
   // Fetch account
   const { data: account } = await supabase
@@ -87,8 +87,8 @@ export default async function AccountDetailPage({ params, searchParams }: Props)
   // A credit card's negative balance is money owed — label it as such
   // instead of showing a "−" under the word 余额.
   const isCardDebt = account.account_type === 'credit_card' && isNegative
-  const OLDER = { zh: '看更早的', en: 'Show older', ms: 'Lihat yang lebih lama' } as const
-  const OWED_LABEL = { zh: '欠款', en: 'Amount owed', ms: 'Baki tertunggak' } as const
+  const OLDER = { zh: L('看更早的'), en: 'Show older', ms: 'Lihat yang lebih lama' } as const
+  const OWED_LABEL = { zh: L('欠款'), en: 'Amount owed', ms: 'Baki tertunggak' } as const
 
   return (
     <div className="pb-28">
@@ -110,7 +110,7 @@ export default async function AccountDetailPage({ params, searchParams }: Props)
         <p className="text-xs text-muted-foreground mb-0.5">
           {isCardDebt ? OWED_LABEL[lang as keyof typeof OWED_LABEL] ?? OWED_LABEL.en : t.account_balance_label}
         </p>
-        <p className={`text-2xl font-bold ${isNegative ? 'text-red-500' : ''}`}>
+        <p className={`text-2xl font-bold ${isNegative ? 'text-red-600' : ''}`}>
           {isNegative && !isCardDebt ? '-' : ''}RM {Math.abs(account.balance).toLocaleString('en-MY', { minimumFractionDigits: 2 })}
         </p>
       </div>
@@ -131,7 +131,7 @@ export default async function AccountDetailPage({ params, searchParams }: Props)
                 <div key={monthKey}>
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{ic(label)}</p>
-                    {!cutOff && <p className={`text-xs font-semibold ${monthTotal >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                    {!cutOff && <p className={`text-xs font-semibold ${monthTotal >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
                       {monthTotal >= 0 ? '+' : ''}RM {monthTotal.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
                     </p>}
                   </div>

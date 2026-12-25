@@ -26,7 +26,7 @@ const ASSET_TYPES: { value: UserAssetType; labelKey: string; emoji: string }[] =
 interface Props { assets: UserAsset[] }
 
 export default function AssetsClient({ assets }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const router = useRouter()
   const [addOpen, setAddOpen] = useState(false)
   const [editAsset, setEditAsset] = useState<UserAsset | null>(null)
@@ -113,25 +113,25 @@ export default function AssetsClient({ assets }: Props) {
           <div className="flex-1 min-w-0">
             <p className="font-semibold text-sm">{asset.name}</p>
             {asset.description && <p className="text-xs text-muted-foreground">{asset.description}</p>}
-            {asset.purchase_date && <p className="text-xs text-muted-foreground">购入: {asset.purchase_date}</p>}
+            {asset.purchase_date && <p className="text-xs text-muted-foreground">{L('购入: {purchase_date}', { purchase_date: asset.purchase_date })}</p>}
           </div>
           <div className="text-right shrink-0">
             <p className="font-bold text-blue-600">RM {asset.estimated_value.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</p>
             {asset.purchase_price !== null && (
               <p className="text-xs text-muted-foreground">
-                买价: RM {asset.purchase_price.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
+                {L('买价: RM {purchase_price}', { purchase_price: asset.purchase_price.toLocaleString('en-MY', { minimumFractionDigits: 2 }) })}
               </p>
             )}
             {gain !== null && (
-              <p className={cn('text-xs font-medium', gain >= 0 ? 'text-emerald-600' : 'text-red-500')}>
+              <p className={cn('text-xs font-medium', gain >= 0 ? 'text-emerald-700' : 'text-red-600')}>
                 {gain >= 0 ? '+' : ''}RM {gain.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
               </p>
             )}
           </div>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => openEdit(asset)} className="flex-1 h-7 text-xs">编辑</Button>
-          <Button size="sm" variant="outline" onClick={() => handleDelete(asset.id)} className="flex-1 h-7 text-xs text-red-500 border-red-200 hover:bg-red-50">删除</Button>
+          <Button size="sm" variant="outline" onClick={() => openEdit(asset)} className="flex-1 h-7 text-xs">{L('编辑')}</Button>
+          <Button size="sm" variant="outline" onClick={() => handleDelete(asset.id)} className="flex-1 h-7 text-xs text-red-600 border-red-200 hover:bg-red-50">{L('删除')}</Button>
         </div>
       </div>
     )
@@ -161,7 +161,7 @@ export default function AssetsClient({ assets }: Props) {
 
           <div>
             <p className="text-xs text-muted-foreground mb-1">{t.form_asset_name}</p>
-            <Input value={name} onChange={e => setName(e.target.value)} placeholder="例：Taman Duta 房产、Proton X70" />
+            <Input value={name} onChange={e => setName(e.target.value)} placeholder={L('例：Taman Duta 房产、Proton X70')} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -179,10 +179,10 @@ export default function AssetsClient({ assets }: Props) {
           </div>
           <div>
             <p className="text-xs text-muted-foreground mb-1">{t.form_asset_desc}</p>
-            <Input value={description} onChange={e => setDescription(e.target.value)} placeholder="例：Bayan Lepas 3室2厅" />
+            <Input value={description} onChange={e => setDescription(e.target.value)} placeholder={L('例：Bayan Lepas 3室2厅')} />
           </div>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p className="text-xs text-red-600">{error}</p>}
           <Button onClick={handleSave} disabled={saving} className="w-full bg-blue-600 hover:bg-blue-700 text-white h-11">
             {ic(saving ? t.loading : t.form_save_asset)}
           </Button>
@@ -213,7 +213,7 @@ export default function AssetsClient({ assets }: Props) {
 
 
       {renderForm(addOpen, () => { setAddOpen(false); resetForm() }, t.form_add_asset)}
-      {renderForm(!!editAsset, () => { setEditAsset(null); resetForm() }, '编辑资产')}
+      {renderForm(!!editAsset, () => { setEditAsset(null); resetForm() }, L('编辑资产'))}
     </div>
   )
 }

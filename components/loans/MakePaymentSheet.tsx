@@ -23,7 +23,7 @@ interface Props {
 
 export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
   const router = useRouter()
-  const { t } = useLang()
+  const { t, L } = useLang()
   const [saving, setSaving] = useState(false)
   const [amount, setAmount] = useState(loan.monthly_payment.toFixed(2))
   const [date, setDate] = useState(todayMY())
@@ -122,7 +122,7 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
         balance_after: newBalance,
         is_extra_payment: Math.abs(paymentAmt - loan.monthly_payment) / loan.monthly_payment > 0.05,
       })
-      if (splitErr) toast.error('还款已记录，但本金和利息明细没有保存')
+      if (splitErr) toast.error(L('还款已记录，但本金和利息明细没有保存'))
 
       // 4. Move this loan's reminder to the next period: the linked one, or one that names the
       //    loan with about the same amount ("Car" must not move "Car insurance")
@@ -133,7 +133,7 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
       for (const r of mine) {
         const patch = r.frequency === 'once' ? { status: 'completed' } : { due_date: advanceDate(r.due_date, r.frequency) }
         const { error: remErr } = await supabase.from('reminders').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', r.id)
-        if (remErr) toast.error('还款已记录，但提醒没有更新')
+        if (remErr) toast.error(L('还款已记录，但提醒没有更新'))
       }
 
       toast.success(`${loan.name} — ${t.loan_pay_title}`)
@@ -181,7 +181,7 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
           {/* Account picker */}
           {accounts.length > 0 && (
             <div className="space-y-1.5">
-              <Label className="text-xs">从哪个户口还款</Label>
+              <Label className="text-xs">{L('从哪个户口还款')}</Label>
               <div className="flex flex-wrap gap-2">
                 {accounts.map(acct => (
                   <button
@@ -189,7 +189,7 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
                     onClick={() => setSelectedAccount(acct.name)}
                     className={`flex items-center gap-1.5 text-sm px-3 py-2 rounded-xl border transition-colors ${
                       selectedAccount === acct.name
-                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
                         : 'border-border hover:bg-muted'
                     }`}
                   >
@@ -220,13 +220,13 @@ export default function MakePaymentSheet({ loan, open, onOpenChange }: Props) {
               </div>
               <div className="border-t border-border pt-2 flex justify-between text-sm">
                 <span className="text-muted-foreground">{t.loan_balance_label}</span>
-                <span className="font-semibold text-emerald-600">RM {newBalance.toFixed(2)}</span>
+                <span className="font-semibold text-emerald-700">RM {newBalance.toFixed(2)}</span>
               </div>
             </div>
           )}
 
           <Button
-            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+            className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
             onClick={handleSave}
             disabled={saving || paymentAmt <= 0}
           >

@@ -60,7 +60,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.52 0 0);   /* 4.9 to 1 on the grey cards; 0.556 was 4.3 */
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -141,6 +141,12 @@
 /* Eliminate 300ms tap delay */
 a, button, [role="button"], input, select, textarea, label {
   touch-action: manipulation;
+}
+
+/* iOS zooms the whole page into a field whose text is smaller than 16px. This used to be hidden by
+   forbidding zoom altogether (maximumScale: 1), which also stopped people who need to enlarge the page. */
+@media (pointer: coarse) {
+  :is(input, select, textarea):is(.text-sm, .text-xs) { font-size: 16px; }
 }
 
 /* ─── Cute Animations ────────────────────────────────────── */

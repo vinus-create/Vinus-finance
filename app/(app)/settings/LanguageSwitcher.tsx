@@ -22,7 +22,7 @@ export default function LanguageSwitcher() {
           className={cn(
             'flex-1 py-2 rounded-lg text-sm font-semibold transition-colors',
             lang === code
-              ? 'bg-emerald-500 text-white'
+              ? 'bg-emerald-700 text-white'
               : 'bg-muted text-muted-foreground active:bg-muted/70'
           )}
         >

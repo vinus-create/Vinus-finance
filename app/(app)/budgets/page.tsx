@@ -75,13 +75,13 @@ export default async function BudgetsPage() {
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{t.balance_expense}</p>
-              <p className={`font-bold text-sm ${totalSpent > totalBudget ? 'text-red-500' : ''}`}>
+              <p className={`font-bold text-sm ${totalSpent > totalBudget ? 'text-red-600' : ''}`}>
                 RM {totalSpent.toFixed(2)}
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{t.balance_net}</p>
-              <p className={`font-bold text-sm ${totalBudget - totalSpent < 0 ? 'text-red-500' : 'text-emerald-600'}`}>
+              <p className={`font-bold text-sm ${totalBudget - totalSpent < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
                 RM {(totalBudget - totalSpent).toFixed(2)}
               </p>
             </div>

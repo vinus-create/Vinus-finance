@@ -8,10 +8,12 @@ import EmptyState from '@/components/ui/EmptyState'
 import MissingReceipts from '@/components/receipts/MissingReceipts'
 import { nowMY } from '@/lib/utils/date'
 import { RECEIPTS } from '@/lib/utils/receipt'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 const COLS = 'id, merchant_name, description, amount, transaction_date, receipt_url, is_tax_deductible, tax_relief_id'
 
 export default async function ReceiptsPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
+  const { L } = await getServerTranslations()
   const user = await getCachedUser()
   if (!user) redirect('/login')
   const supabase = await createClient()
@@ -29,32 +31,32 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   const paths = (kept ?? []).map(r => r.receipt_url as string)
   const { data: signed } = paths.length ? await supabase.storage.from(RECEIPTS).createSignedUrls(paths, 3600) : { data: [] }
   const url = new Map((signed ?? []).map(s => [s.path, s.signedUrl]))
-  const name = (r: { merchant_name: string | null; description: string | null }) => r.merchant_name || r.description || '（没有名字）'
+  const name = (r: { merchant_name: string | null; description: string | null }) => r.merchant_name || r.description || L('（没有名字）')
 
   return (
     <div>
-      <PageHeader title="单据夹" showBack />
+      <PageHeader title={L('单据夹')} showBack />
       <div className="space-y-4 px-4 pb-24 pt-4">
         <div className="flex items-center justify-center gap-4">
-          <Link href={`/receipts?y=${year - 1}`} aria-label="前一年" className="flex size-11 items-center justify-center rounded-full border border-border bg-card"><ChevronLeft className="size-5" /></Link>
+          <Link href={`/receipts?y=${year - 1}`} aria-label={L('前一年')} className="flex size-11 items-center justify-center rounded-full border border-border bg-card"><ChevronLeft className="size-5" /></Link>
           <p className="w-16 text-center text-base font-semibold tabular-nums">{year}</p>
           {year < thisYear
-            ? <Link href={`/receipts?y=${year + 1}`} aria-label="后一年" className="flex size-11 items-center justify-center rounded-full border border-border bg-card"><ChevronRight className="size-5" /></Link>
+            ? <Link href={`/receipts?y=${year + 1}`} aria-label={L('后一年')} className="flex size-11 items-center justify-center rounded-full border border-border bg-card"><ChevronRight className="size-5" /></Link>
             : <span className="size-11" />}
         </div>
 
         <MissingReceipts key={year} rows={(missing ?? []).map(r => ({ id: r.id, name: name(r), amount: Number(r.amount), date: r.transaction_date }))} />
 
         {!kept?.length
-          ? <EmptyState emoji="🗂️" title={`${year} 年还没有单据`} body="按 + 选「收据」拍照，照片会自动存在这里。旧的交易点开后也能加照片。" />
+          ? <EmptyState emoji="🗂️" title={L('{year} 年还没有单据', { year })} body={L('按 + 选「收据」拍照，照片会自动存在这里。旧的交易点开后也能加照片。')} />
           : (
             <div className="grid grid-cols-3 gap-2">
               {kept.map(r => (
                 <a key={r.id} href={url.get(r.receipt_url) ?? undefined} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-border bg-card">
                   <span className="relative block aspect-[3/4] bg-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {url.get(r.receipt_url) && <img src={url.get(r.receipt_url) ?? undefined} alt={`${name(r)} 的单据`} loading="lazy" className="size-full object-cover" />}
-                    {(r.is_tax_deductible || r.tax_relief_id) && <span className="absolute left-1.5 top-1.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">报税</span>}
+                    {url.get(r.receipt_url) && <img src={url.get(r.receipt_url) ?? undefined} alt={L('{r} 的单据', { r: name(r) })} loading="lazy" className="size-full object-cover" />}
+                    {(r.is_tax_deductible || r.tax_relief_id) && <span className="absolute left-1.5 top-1.5 rounded-md bg-emerald-700 px-1.5 py-0.5 text-[11px] font-semibold text-white">{L('报税')}</span>}
                   </span>
                   <span className="block p-2">
                     <span className="block truncate text-xs font-medium">{name(r)}</span>
@@ -64,7 +66,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
               ))}
             </div>
           )}
-        <p className="text-center text-[11px] text-muted-foreground">报税的单据要留 7 年，原件也请收好</p>
+        <p className="text-center text-[11px] text-muted-foreground">{L('报税的单据要留 7 年，原件也请收好')}</p>
       </div>
     </div>
   )

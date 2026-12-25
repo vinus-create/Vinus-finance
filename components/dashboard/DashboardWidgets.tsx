@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { todayMY } from '@/lib/utils/date'
 import { Icon } from '@/components/ui/icon'
+import { useLang } from '@/lib/i18n/LanguageProvider'
+import type { Say } from '@/lib/i18n/say'
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -29,16 +31,17 @@ const DEFAULT_SETTINGS: WidgetSettings = {
   ai_tip: true,
 }
 
-const WIDGET_LABELS: Record<keyof WidgetSettings, string> = {
-  fixed_expenses: '🧾 每月固定总支出',
-  budget: '📊 月度预算',
-  projection: '📈 总预计支出',
-  ai_tip: '🤖 AI 理财建议',
-}
+const widgetLabels = (L: Say): Record<keyof WidgetSettings, string> => ({
+  fixed_expenses: L('🧾 每月固定总支出'),
+  budget: L('📊 月度预算'),
+  projection: L('📈 总预计支出'),
+  ai_tip: L('🤖 AI 理财建议'),
+})
 
 // ─── Main Component ───────────────────────────────────────────
 
 export default function DashboardWidgets({ data }: { data: WidgetData }) {
+  const { L } = useLang()
   const [settings, setSettings] = useState<WidgetSettings>(DEFAULT_SETTINGS)
   const [customizing, setCustomizing] = useState(false)
 
@@ -66,12 +69,12 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
     <div className="px-4 space-y-3 mt-5">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">财务概览</h2>
+        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{L('财务概览')}</h2>
         <button
           onClick={() => setCustomizing(v => !v)}
           className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 px-2.5 py-1 rounded-lg bg-muted transition-colors"
         >
-          <Icon e="⚙️" /> {customizing ? '完成' : '自定义'}
+          <Icon e="⚙️" /> {customizing ? L('完成') : L('自定义')}
         </button>
       </div>
 
@@ -80,7 +83,7 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
         <div className="p-3 rounded-2xl border border-border bg-card space-y-2">
           {(Object.keys(DEFAULT_SETTINGS) as (keyof WidgetSettings)[]).map(key => (
             <label key={key} className="flex items-center justify-between cursor-pointer py-1">
-              <span className="text-sm">{WIDGET_LABELS[key]}</span>
+              <span className="text-sm">{widgetLabels(L)[key]}</span>
               <button
                 onClick={() => toggle(key)}
                 className={`relative w-10 h-5 rounded-full transition-colors ${settings[key] ? 'bg-emerald-500' : 'bg-muted-foreground/30'}`}
@@ -96,13 +99,13 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
       {settings.fixed_expenses && (
         <Link href="/bills" className="block p-4 rounded-2xl bg-card border border-border hover:bg-muted/50 transition-colors">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Icon e="🧾" /> 每月固定支出</p>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Icon e="🧾" />{' '}{L('每月固定支出')}</p>
             <span className="text-xs text-muted-foreground">→</span>
           </div>
-          <p className="text-2xl font-bold text-red-500">RM {totalFixed.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</p>
+          <p className="text-2xl font-bold text-red-600">RM {totalFixed.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</p>
           <div className="flex gap-4 mt-2 text-xs text-muted-foreground">
-            <span>账单 RM {totalBills.toFixed(2)}</span>
-            <span>月供 RM {totalLoans.toFixed(2)}</span>
+            <span>{L('账单 RM {totalBills}', { totalBills: totalBills.toFixed(2) })}</span>
+            <span>{L('月供 RM {totalLoans}', { totalLoans: totalLoans.toFixed(2) })}</span>
           </div>
         </Link>
       )}
@@ -111,18 +114,18 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
       {settings.budget && totalBudget > 0 && (
         <Link href="/budgets" className="block p-4 rounded-2xl bg-card border border-border hover:bg-muted/50 transition-colors">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Icon e="📊" /> 月度预算</p>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide"><Icon e="📊" />{' '}{L('月度预算')}</p>
             <span className="text-xs text-muted-foreground">→</span>
           </div>
           <div className="flex items-end justify-between">
             <div>
               <p className="text-xl font-bold">RM {budgetSpent.toFixed(2)}</p>
-              <p className="text-xs text-muted-foreground">已用 / 预算 RM {totalBudget.toFixed(2)}</p>
+              <p className="text-xs text-muted-foreground">{L('已用 / 预算 RM {totalBudget}', { totalBudget: totalBudget.toFixed(2) })}</p>
             </div>
-            <p className={`text-sm font-semibold ${budgetSpent > totalBudget ? 'text-red-500' : 'text-emerald-600'}`}>
+            <p className={`text-sm font-semibold ${budgetSpent > totalBudget ? 'text-red-600' : 'text-emerald-700'}`}>
               {budgetSpent > totalBudget
-                ? `超支 RM ${(budgetSpent - totalBudget).toFixed(2)}`
-                : `剩余 RM ${(totalBudget - budgetSpent).toFixed(2)}`}
+                ? L('超支 RM {x}', { x: (budgetSpent - totalBudget).toFixed(2) })
+                : L('剩余 RM {x}', { x: (totalBudget - budgetSpent).toFixed(2) })}
             </p>
           </div>
           <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
@@ -137,7 +140,7 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
       {/* Widget 3: Projection */}
       {settings.projection && (totalFixed > 0 || totalBudget > 0) && (
         <div className="p-4 rounded-2xl bg-card border border-border">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2"><Icon e="📈" /> 本月总预计支出</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2"><Icon e="📈" />{' '}{L('本月总预计支出')}</p>
           <p className="text-xl font-bold">
             RM {projMin.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
             {totalBudget > 0 && (
@@ -146,9 +149,9 @@ export default function DashboardWidgets({ data }: { data: WidgetData }) {
               </span>
             )}
           </p>
-          <div className="flex gap-2 mt-2 text-[10px] text-muted-foreground flex-wrap">
-            <span className="bg-muted px-2 py-0.5 rounded-full">固定 RM {totalFixed.toFixed(0)}</span>
-            {totalBudget > 0 && <span className="bg-muted px-2 py-0.5 rounded-full">+ 预算 RM {totalBudget.toFixed(0)}</span>}
+          <div className="flex gap-2 mt-2 text-[11px] text-muted-foreground flex-wrap">
+            <span className="bg-muted px-2 py-0.5 rounded-full">{L('固定 RM {totalFixed}', { totalFixed: totalFixed.toFixed(0) })}</span>
+            {totalBudget > 0 && <span className="bg-muted px-2 py-0.5 rounded-full">{L('+ 预算 RM {totalBudget}', { totalBudget: totalBudget.toFixed(0) })}</span>}
           </div>
         </div>
       )}
@@ -182,6 +185,7 @@ function incrementRefreshCount(): number {
 }
 
 function AiTipWidget({ userId }: { userId: string }) {
+  const { L } = useLang()
   const [tip, setTip] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshCount, setRefreshCount] = useState(0)
@@ -237,11 +241,11 @@ function AiTipWidget({ userId }: { userId: string }) {
   return (
     <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border border-emerald-200/50 dark:border-emerald-800/50">
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide"><Icon e="🤖" /> AI 今日理财建议</p>
+        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide"><Icon e="🤖" />{' '}{L('AI 今日理财建议')}</p>
         <button
           onClick={handleRefresh}
           disabled={!canRefresh}
-          title={canRefresh ? `重新生成建议（今日剩余 ${remaining} 次）` : '今日已达上限（5次）'}
+          title={canRefresh ? L('重新生成建议（今日剩余 {remaining} 次）', { remaining }) : L('今日已达上限（5次）')}
           className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg transition-colors ${
             canRefresh
               ? 'text-emerald-700 dark:text-emerald-400 bg-emerald-100/60 dark:bg-emerald-900/30 hover:bg-emerald-200/60 dark:hover:bg-emerald-900/50 cursor-pointer'
@@ -249,18 +253,18 @@ function AiTipWidget({ userId }: { userId: string }) {
           }`}
         >
           <span className={loading ? 'animate-spin inline-block' : 'inline-block'}>↻</span>
-          <span>重新生成 {remaining}/{MAX_DAILY_REFRESHES}</span>
+          <span>{L('重新生成 {remaining}/{max_daily_refreshes}', { remaining, max_daily_refreshes: MAX_DAILY_REFRESHES })}</span>
         </button>
       </div>
       {loading ? (
         <div className="flex items-center gap-2">
           <div className="w-4 h-4 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs text-muted-foreground">生成中...</span>
+          <span className="text-xs text-muted-foreground">{L('生成中...')}</span>
         </div>
       ) : tip ? (
         <p className="text-sm leading-relaxed text-emerald-900 dark:text-emerald-100 whitespace-pre-line">{tip}</p>
       ) : (
-        <p className="text-xs text-muted-foreground">今日建议暂不可用</p>
+        <p className="text-xs text-muted-foreground">{L('今日建议暂不可用')}</p>
       )}
     </div>
   )

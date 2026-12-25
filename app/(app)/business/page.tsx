@@ -6,8 +6,10 @@ import PnlClient from '@/components/business/PnlClient'
 import { selectAll } from '@/lib/utils/select-all'
 import { nowMY } from '@/lib/utils/date'
 import { profitAndLoss, type PnlRow } from '@/lib/utils/pnl'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 export default async function BusinessPage({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
+  const { L } = await getServerTranslations()
   const user = await getCachedUser()
   if (!user) redirect('/login')
   const supabase = await createClient()
@@ -27,7 +29,7 @@ export default async function BusinessPage({ searchParams }: { searchParams: Pro
 
   return (
     <div>
-      <PageHeader title="生意损益" showBack />
+      <PageHeader title={L('生意损益')} showBack />
       <PnlClient key={year} year={year} thisYear={thisYear} total={profitAndLoss(rows)} months={months} last={rows.at(-1)?.transaction_date ?? null} />
     </div>
   )

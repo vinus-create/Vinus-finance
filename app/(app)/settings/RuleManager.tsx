@@ -7,13 +7,14 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/constants/categorie
 import { getCategoryLabel } from '@/lib/utils/category-i18n'
 import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import type { Say } from '@/lib/i18n/say'
 
 interface Rule { id: string; pattern: string; category: string; match_field: string }
 
-const FIELD_LABEL: Record<string, string> = { any: '商家或描述', merchant: '商家', description: '描述' }
+const fieldLabels = (L: Say): Record<string, string> => ({ any: L('商家或描述'), merchant: L('商家'), description: L('描述') })
 
 export default function RuleManager() {
-  const { lang } = useLang()
+  const { lang, L } = useLang()
   const customCats = useCustomCategories('expense')
   const [rules, setRules] = useState<Rule[]>([])
   const [pattern, setPattern] = useState('')
@@ -52,9 +53,9 @@ export default function RuleManager() {
       if (!user) return
       const { error } = await supabase.from('category_rules')
         .insert({ user_id: user.id, pattern: p, category, match_field: field, priority: 0 })
-      if (error) { toast.error('添加失败——请确认已在 Supabase 建表'); return }
+      if (error) { toast.error(L('添加失败——请确认已在 Supabase 建表')); return }
       setPattern('')
-      toast.success('规则已添加')
+      toast.success(L('规则已添加'))
       load()
     } finally {
       setBusy(false)
@@ -66,15 +67,15 @@ export default function RuleManager() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
     const { error } = await supabase.from('category_rules').delete().eq('user_id', user.id).eq('id', id)
-    if (error) { toast.error('删除失败'); return }
-    toast.success('已删除')
+    if (error) { toast.error(L('删除失败')); return }
+    toast.success(L('已删除'))
     load()
   }
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
-        导入账单时，若商家/描述包含某关键词，自动归为指定分类。例：<span className="font-mono">GWP00</span> → 网购。
+        {L('导入账单时，若商家/描述包含某关键词，自动归为指定分类。例：')}<span className="font-mono">GWP00</span>{' '}{L('→ 网购。')}
       </p>
 
       {/* Existing rules */}
@@ -85,8 +86,8 @@ export default function RuleManager() {
               <span className="font-mono bg-background px-1.5 py-0.5 rounded">{r.pattern}</span>
               <span className="text-muted-foreground">→</span>
               <span className="font-medium">{labelOf(r.category)}</span>
-              <span className="text-muted-foreground">（{FIELD_LABEL[r.match_field] ?? r.match_field}）</span>
-              <button onClick={() => del(r.id)} className="ml-auto text-muted-foreground hover:text-red-500">✕</button>
+              <span className="text-muted-foreground">（{fieldLabels(L)[r.match_field] ?? r.match_field}）</span>
+              <button onClick={() => del(r.id)} className="ml-auto text-muted-foreground hover:text-red-600">✕</button>
             </div>
           ))}
         </div>
@@ -97,22 +98,22 @@ export default function RuleManager() {
         <input
           value={pattern}
           onChange={e => setPattern(e.target.value)}
-          placeholder="关键词，例如 GWP00"
+          placeholder={L('关键词，例如 GWP00')}
           className="w-full h-9 text-sm px-3 rounded-lg border border-border bg-background"
         />
         <div className="flex gap-2">
           <select value={field} onChange={e => setField(e.target.value)}
             className="h-9 text-sm px-2 rounded-lg border border-border bg-background">
-            <option value="any">商家或描述</option>
-            <option value="merchant">仅商家</option>
-            <option value="description">仅描述</option>
+            <option value="any">{L('商家或描述')}</option>
+            <option value="merchant">{L('仅商家')}</option>
+            <option value="description">{L('仅描述')}</option>
           </select>
           <select value={category} onChange={e => setCategory(e.target.value)}
             className="flex-1 h-9 text-sm px-2 rounded-lg border border-border bg-background">
             {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           <button onClick={add} disabled={busy || !pattern.trim()}
-            className="text-sm bg-emerald-500 text-white px-4 rounded-lg disabled:opacity-40">添加</button>
+            className="text-sm bg-emerald-700 text-white px-4 rounded-lg disabled:opacity-40">{L('添加')}</button>
         </div>
       </div>
     </div>

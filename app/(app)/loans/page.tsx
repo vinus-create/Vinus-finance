@@ -44,7 +44,7 @@ export default async function LoansPage() {
           </div>
           <div>
             <p className="text-xs text-muted-foreground">{t.balance_expense} {t.tax_per_month}</p>
-            <p className="text-lg font-bold text-orange-500">
+            <p className="text-lg font-bold text-orange-700">
               RM {totalMonthly.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
             </p>
           </div>

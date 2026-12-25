@@ -63,7 +63,10 @@ When a feature requires a DB schema change (new column, new table, new trigger),
 - Auth: Supabase Auth (cookie-based SSR)
 - Styling: Tailwind CSS v4 + shadcn/ui components
 - Deployment: Vercel (auto from GitHub main)
-- i18n: Cookie-based (`lang` cookie), 3 locales: `en` / `ms` / `zh`
+- i18n: Cookie-based (`lang` cookie), 3 locales: `en` / `ms` / `zh`. New text: write the Chinese sentence in `L('还有 {n} 笔', { n })`
+  (`useLang()` in the browser, `getServerTranslations()` on the server) and put its English and Malay into `lib/i18n/words.ts`;
+  `words.test.mjs` fails on anything missing, unused or not wrapped. Dates: `dayMonth()` / `monthName()`. `t.xyz` keys are the older way.
+- Colours: white text needs a `-700` background, coloured text on white `-700` (red `-600`); 4.5 to 1 or better
 - Version tracking: `lib/changelog.ts` → `APP_VERSION` + `CHANGELOG[]`
 
 ---

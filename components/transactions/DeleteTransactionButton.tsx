@@ -35,7 +35,7 @@ export default function DeleteTransactionButton({ id }: Props) {
         <button
           onClick={handleDelete}
           disabled={loading}
-          className="text-xs text-red-500 font-semibold px-2 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 active:opacity-70"
+          className="text-xs text-red-700 font-semibold px-2 py-1 rounded-lg bg-red-50 dark:bg-red-950/40 active:opacity-70"
         >
           {loading ? '...' : t.delete}
         </button>

@@ -114,7 +114,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
 
                 return (
                   <div key={group.groupKey}>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 px-0.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 px-0.5">
                       {groupLabel}
                     </p>
                     <div className="space-y-1">
@@ -164,7 +164,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
                   <ul className="space-y-1">
                     {selectedI18n.details.map((point, i) => (
                       <li key={i} className="flex gap-2 text-xs text-emerald-800 dark:text-emerald-300">
-                        <span className="shrink-0 text-emerald-500 mt-0.5">•</span>
+                        <span className="shrink-0 text-emerald-700 mt-0.5">•</span>
                         <span>{point}</span>
                       </li>
                     ))}
@@ -195,10 +195,10 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
             )
           })()}
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p className="text-xs text-red-600">{error}</p>}
 
           <Button
-            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+            className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
             onClick={handleSave}
             disabled={saving || !category}
           >

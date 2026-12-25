@@ -13,6 +13,7 @@ import type { Account } from '@/lib/types/app.types'
 import { cn } from '@/lib/utils'
 import { todayMY } from '@/lib/utils/date'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { useLang } from '@/lib/i18n/LanguageProvider'
 
 // ── Toggle helper ─────────────────────────────────────────────
 function Toggle({ active, onClick, disabled }: { active: boolean; onClick: () => void; disabled?: boolean }) {
@@ -25,6 +26,7 @@ function Toggle({ active, onClick, disabled }: { active: boolean; onClick: () =>
 }
 
 export default function PayslipPage() {
+  const { L } = useLang()
   const router = useRouter()
   const [grossSalary, setGrossSalary] = useState('')
   const [isMarried, setIsMarried] = useState(false)
@@ -72,32 +74,32 @@ export default function PayslipPage() {
   const epfAccount = accounts.find(a => /\b(epf|kwsp)\b/i.test(a.name))?.name ?? null
 
   async function handleRecord() {
-    if (!gross || gross <= 0) { setError('请输入月薪金额'); return }
-    if (!accountName) { setError('请选择户口'); return }
+    if (!gross || gross <= 0) { setError(L('请输入月薪金额')); return }
+    if (!accountName) { setError(L('请选择户口')); return }
     setSaving(true); setError(null)
 
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) throw new Error('请重新登录')
+      if (!user) throw new Error(L('请重新登录'))
 
-      const desc = employer.trim() || '月薪'
+      const desc = employer.trim() || L('月薪')
 
       const base = { user_id: user.id, currency: 'MYR', account_name: accountName, transaction_date: txDate, ledger: 'personal', is_tax_deductible: false,
         expense_category: null as string | null, income_category: null as string | null, to_account_name: null as string | null }
       const spend = (amount: number, expense_category: string, merchant_name: string, note: string) =>
         ({ ...base, type: 'expense', amount, expense_category, merchant_name, description: `${note} - ${desc}` })
       const rows = [
-        recSalary && { ...base, type: 'income', amount: gross, income_category: 'salary', merchant_name: desc, description: `月薪 - ${desc}` },
+        recSalary && { ...base, type: 'income', amount: gross, income_category: 'salary', merchant_name: desc, description: L('月薪 - {desc}', { desc }) },
         recEpf && (epfAccount
-          ? { ...base, type: 'transfer', amount: epf.epfEmployee, to_account_name: epfAccount, merchant_name: 'KWSP/EPF', description: `EPF 雇员 11% - ${desc}` }
-          : spend(epf.epfEmployee, 'epf_kwsp', 'KWSP/EPF', 'EPF 雇员 11%')),
+          ? { ...base, type: 'transfer', amount: epf.epfEmployee, to_account_name: epfAccount, merchant_name: 'KWSP/EPF', description: L('EPF 雇员 11% - {desc}', { desc }) }
+          : spend(epf.epfEmployee, 'epf_kwsp', 'KWSP/EPF', L('EPF 雇员 11%'))),
         recSocso && spend(epf.socsoEmployee, 'socso_perkeso', 'PERKESO/SOCSO', 'SOCSO 0.5%'),
         recSocso && lindung && spend(epf.lindung24, 'socso_perkeso', 'PERKESO/LINDUNG 24 Jam', 'LINDUNG 24 Jam 0.75%'),
         recEis && spend(epf.eisEmployee, 'socso_perkeso', 'EIS/PERKESO', 'EIS 0.2%'),
-        recPcb && pcb.monthlyPcb > 0 && spend(pcb.monthlyPcb, 'income_tax', 'LHDN/PCB', 'PCB 月扣税'),
+        recPcb && pcb.monthlyPcb > 0 && spend(pcb.monthlyPcb, 'income_tax', 'LHDN/PCB', L('PCB 月扣税')),
       ].filter(r => r !== false)
-      if (rows.length === 0) throw new Error('请至少选一项')
+      if (rows.length === 0) throw new Error(L('请至少选一项'))
       // One insert: either the whole payslip is saved or none of it. The DB trigger moves the balances.
       const { error: insErr } = await supabase.from('transactions').insert(rows)
       if (insErr) throw new Error(insErr.message)
@@ -114,12 +116,12 @@ export default function PayslipPage() {
             avg_cost_price: 1.00, currency: 'MYR',
             notes: 'Auto-tracked EPF contributions', is_active: true,
           })
-        if (epfErr) toast.error('工资已记录，但 EPF 持仓没有更新')
+        if (epfErr) toast.error(L('工资已记录，但 EPF 持仓没有更新'))
       }
 
       setSuccess(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存失败，请重试')
+      setError(err instanceof Error ? err.message : L('保存失败，请重试'))
     } finally {
       setSaving(false)
     }
@@ -128,14 +130,14 @@ export default function PayslipPage() {
   if (success) {
     return (
       <div>
-        <PageHeader title="月薪管理" showBack />
+        <PageHeader title={L('月薪管理')} showBack />
         <div className="px-4 py-16 text-center space-y-4">
           <p className=""><IconTile e="🎉" className="size-20 rounded-3xl text-4xl" /></p>
-          <p className="text-xl font-bold">工资记录完成！</p>
-          <p className="text-sm text-muted-foreground">所有选定的收支已成功写入账本</p>
+          <p className="text-xl font-bold">{L('工资记录完成！')}</p>
+          <p className="text-sm text-muted-foreground">{L('所有选定的收支已成功写入账本')}</p>
           <div className="grid grid-cols-2 gap-3 mt-6">
-            <Button variant="outline" onClick={() => { setSuccess(false); setGrossSalary('') }}>再记一次</Button>
-            <Button className="bg-emerald-500 hover:bg-emerald-600 text-white" onClick={() => router.push('/dashboard')}>回到主页</Button>
+            <Button variant="outline" onClick={() => { setSuccess(false); setGrossSalary('') }}>{L('再记一次')}</Button>
+            <Button className="bg-emerald-700 hover:bg-emerald-800 text-white" onClick={() => router.push('/dashboard')}>{L('回到主页')}</Button>
           </div>
         </div>
       </div>
@@ -144,37 +146,37 @@ export default function PayslipPage() {
 
   return (
     <div>
-      <PageHeader title="月薪管理" showBack />
+      <PageHeader title={L('月薪管理')} showBack />
       <div className="px-4 mt-4 pb-24 space-y-4">
 
         {/* ── Inputs ── */}
         <div className="p-4 rounded-2xl bg-card border border-border space-y-4">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">薪资信息</p>
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{L('薪资信息')}</p>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <p className="text-xs text-muted-foreground mb-1">月薪（税前，RM） *</p>
+              <p className="text-xs text-muted-foreground mb-1">{L('月薪（税前，RM） *')}</p>
               <Input type="number" min="0" step="100" value={grossSalary}
-                onChange={e => setGrossSalary(e.target.value)} placeholder="例：5000" className="h-11 text-base" />
+                onChange={e => setGrossSalary(e.target.value)} placeholder={L('例：5000')} className="h-11 text-base" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground mb-1">日期</p>
-              <Input type="date" value={txDate} onChange={e => setTxDate(e.target.value)} className="h-11" />
+              <p className="text-xs text-muted-foreground mb-1">{L('日期')}</p>
+              <Input type="date" aria-label={L('日期')} value={txDate} onChange={e => setTxDate(e.target.value)} className="h-11" />
             </div>
           </div>
 
           <div>
-            <p className="text-xs text-muted-foreground mb-1">雇主名称（可选）</p>
-            <Input value={employer} onChange={e => setEmployer(e.target.value)} placeholder="例：Vinus Tech Sdn Bhd" className="h-11" />
+            <p className="text-xs text-muted-foreground mb-1">{L('雇主名称（可选）')}</p>
+            <Input value={employer} onChange={e => setEmployer(e.target.value)} placeholder={L('例：Vinus Tech Sdn Bhd')} className="h-11" />
           </div>
 
           <div>
-            <p className="text-xs text-muted-foreground mb-2">婚姻状态（影响 PCB 计算）</p>
+            <p className="text-xs text-muted-foreground mb-2">{L('婚姻状态（影响 PCB 计算）')}</p>
             <div className="flex gap-2">
-              {([{ v: false, label: '💙 单身' }, { v: true, label: '💍 已婚' }] as { v: boolean; label: string }[]).map(opt => (
+              {([{ v: false, label: L('💙 单身') }, { v: true, label: L('💍 已婚') }] as { v: boolean; label: string }[]).map(opt => (
                 <button key={String(opt.v)} onClick={() => setIsMarried(opt.v)}
                   className={cn('px-4 py-2 rounded-xl border text-sm font-medium transition-colors',
-                    isMarried === opt.v ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-muted text-muted-foreground')}>
+                    isMarried === opt.v ? 'bg-emerald-700 border-emerald-700 text-white' : 'border-border hover:bg-muted text-muted-foreground')}>
                   {ic(opt.label)}
                 </button>
               ))}
@@ -182,12 +184,12 @@ export default function PayslipPage() {
           </div>
 
           <div>
-            <p className="text-xs text-muted-foreground mb-2">入账户口</p>
+            <p className="text-xs text-muted-foreground mb-2">{L('入账户口')}</p>
             <div className="flex flex-wrap gap-2">
               {accounts.map(a => (
                 <button key={a.id} onClick={() => setAccountName(a.name)}
                   className={cn('px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors',
-                    accountName === a.name ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-muted text-muted-foreground')}>
+                    accountName === a.name ? 'bg-emerald-700 border-emerald-700 text-white' : 'border-border hover:bg-muted text-muted-foreground')}>
                   {a.name}
                 </button>
               ))}
@@ -198,17 +200,17 @@ export default function PayslipPage() {
         {/* ── Breakdown (only when salary entered) ── */}
         {gross > 0 && (
           <div className="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 space-y-3">
-            <p className="text-xs font-semibold text-blue-700 dark:text-blue-400"><Icon e="🏦" /> 薪资明细</p>
+            <p className="text-xs font-semibold text-blue-700 dark:text-blue-400"><Icon e="🏦" />{' '}{L('薪资明细')}</p>
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
               {/* Left column */}
               <div className="space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">月薪（税前）</span>
+                  <span className="text-muted-foreground">{L('月薪（税前）')}</span>
                   <span className="font-medium">RM {epf.grossWage.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">EPF 雇员 (11%)</span>
+                  <span className="text-muted-foreground">{L('EPF 雇员 (11%)')}</span>
                   <span className="font-medium text-blue-600">−RM {epf.epfEmployee.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
@@ -226,53 +228,53 @@ export default function PayslipPage() {
                   <span className="font-medium text-blue-600">−RM {epf.eisEmployee.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">PCB 月扣税</span>
-                  <span className="font-medium text-orange-500">
+                  <span className="text-muted-foreground">{L('PCB 月扣税')}</span>
+                  <span className="font-medium text-orange-700">
                     {pcb.monthlyPcb > 0 ? `−RM ${pcb.monthlyPcb.toFixed(2)}` : 'RM 0'}
                   </span>
                 </div>
                 <div className="flex justify-between border-t border-blue-200 pt-1.5 mt-1">
-                  <span className="font-semibold">到手工资</span>
-                  <span className="font-bold text-emerald-600">RM {netTakehome.toFixed(2)}</span>
+                  <span className="font-semibold">{L('到手工资')}</span>
+                  <span className="font-bold text-emerald-700">RM {netTakehome.toFixed(2)}</span>
                 </div>
               </div>
               {/* Right column */}
-              <div className="space-y-1.5 text-[10px] text-muted-foreground">
+              <div className="space-y-1.5 text-[11px] text-muted-foreground">
                 <div className="flex justify-between">
-                  <span>雇主 EPF ({gross <= 5000 ? 13 : 12}%)</span>
+                  <span>{L('雇主 EPF ({x}%)', { x: gross <= 5000 ? 13 : 12 })}</span>
                   <span>+RM {epf.epfEmployer.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>EPF 合计</span>
+                  <span>{L('EPF 合计')}</span>
                   <span>RM {(epf.epfEmployee + epf.epfEmployer).toFixed(2)}</span>
                 </div>
                 <div className="mt-2 pt-2 border-t border-blue-200 space-y-1">
-                  <p className="font-medium">PCB 估算依据</p>
-                  <div className="flex justify-between"><span>年收入</span><span>RM {pcb.annualGross.toLocaleString('en-MY')}</span></div>
-                  <div className="flex justify-between"><span>应税收入</span><span>RM {pcb.chargeableIncome.toLocaleString('en-MY')}</span></div>
-                  <div className="flex justify-between font-medium text-orange-500"><span>年税额</span><span>RM {pcb.annualTax.toFixed(2)}</span></div>
+                  <p className="font-medium">{L('PCB 估算依据')}</p>
+                  <div className="flex justify-between"><span>{L('年收入')}</span><span>RM {pcb.annualGross.toLocaleString('en-MY')}</span></div>
+                  <div className="flex justify-between"><span>{L('应税收入')}</span><span>RM {pcb.chargeableIncome.toLocaleString('en-MY')}</span></div>
+                  <div className="flex justify-between font-medium text-orange-700"><span>{L('年税额')}</span><span>RM {pcb.annualTax.toFixed(2)}</span></div>
                 </div>
               </div>
             </div>
 
             {/* ── Record toggles ── */}
             <div className="space-y-2 border-t border-blue-200 pt-3">
-              <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wide">选择要记录的项目</p>
+              <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-400 uppercase tracking-wide">{L('选择要记录的项目')}</p>
               {[
-                { label: '💰 记录工资收入', sub: `+RM ${gross.toFixed(2)} → ${accountName || '户口'}`, active: recSalary, toggle: () => setRecSalary(v => !v) },
+                { label: L('💰 记录工资收入'), sub: `+RM ${gross.toFixed(2)} → ${accountName || L('户口')}`, active: recSalary, toggle: () => setRecSalary(v => !v) },
                 epfAccount
-                  ? { label: '🏦 EPF 存进公积金户口', sub: `RM ${epf.epfEmployee.toFixed(2)} → ${epfAccount}（自己的储蓄，不算支出）`, active: recEpf, toggle: () => setRecEpf(v => !v) }
-                  : { label: '🏦 EPF 记为支出', sub: `−RM ${epf.epfEmployee.toFixed(2)} 从 ${accountName || '户口'}`, active: recEpf, toggle: () => setRecEpf(v => !v) },
-                ...(epfAccount ? [] : [{ label: '📈 EPF 记入投资组合', sub: `RM ${epf.epfEmployee.toFixed(2)} → KWSP-EPF 持仓`, active: addToKwsp, toggle: () => setAddToKwsp(v => !v) }]),
-                { label: '🛡️ SOCSO 记为支出', sub: `−RM ${epf.socsoEmployee.toFixed(2)}`, active: recSocso, toggle: () => setRecSocso(v => !v) },
-                { label: '🕐 有参加 LINDUNG 24 Jam', sub: `−RM ${calcLindung24(gross).toFixed(2)}，本地员工可以选择不参加，看你的薪水单`, active: lindung, toggle: () => setLindung(v => !v) },
-                { label: '📋 EIS 记为支出', sub: `−RM ${epf.eisEmployee.toFixed(2)}`, active: recEis, toggle: () => setRecEis(v => !v) },
-                { label: '🏛️ PCB 月扣税记为支出', sub: pcb.monthlyPcb > 0 ? `−RM ${pcb.monthlyPcb.toFixed(2)}` : '月薪未达扣税门槛', active: recPcb, toggle: () => setRecPcb(v => !v), disabled: pcb.monthlyPcb === 0 },
+                  ? { label: L('🏦 EPF 存进公积金户口'), sub: L('RM {epfEmployee} → {epfAccount}（自己的储蓄，不算支出）', { epfEmployee: epf.epfEmployee.toFixed(2), epfAccount }), active: recEpf, toggle: () => setRecEpf(v => !v) }
+                  : { label: L('🏦 EPF 记为支出'), sub: L('−RM {epfEmployee} 从 {x}', { epfEmployee: epf.epfEmployee.toFixed(2), x: accountName || L('户口') }), active: recEpf, toggle: () => setRecEpf(v => !v) },
+                ...(epfAccount ? [] : [{ label: L('📈 EPF 记入投资组合'), sub: L('RM {epfEmployee} → KWSP-EPF 持仓', { epfEmployee: epf.epfEmployee.toFixed(2) }), active: addToKwsp, toggle: () => setAddToKwsp(v => !v) }]),
+                { label: L('🛡️ SOCSO 记为支出'), sub: `−RM ${epf.socsoEmployee.toFixed(2)}`, active: recSocso, toggle: () => setRecSocso(v => !v) },
+                { label: L('🕐 有参加 LINDUNG 24 Jam'), sub: L('−RM {gross}，本地员工可以选择不参加，看你的薪水单', { gross: calcLindung24(gross).toFixed(2) }), active: lindung, toggle: () => setLindung(v => !v) },
+                { label: L('📋 EIS 记为支出'), sub: `−RM ${epf.eisEmployee.toFixed(2)}`, active: recEis, toggle: () => setRecEis(v => !v) },
+                { label: L('🏛️ PCB 月扣税记为支出'), sub: pcb.monthlyPcb > 0 ? `−RM ${pcb.monthlyPcb.toFixed(2)}` : L('月薪未达扣税门槛'), active: recPcb, toggle: () => setRecPcb(v => !v), disabled: pcb.monthlyPcb === 0 },
               ].map((item: { label: string; sub: string; active: boolean; toggle: () => void; disabled?: boolean }) => (
                 <label key={item.label} className={`flex items-center justify-between cursor-pointer ${item.disabled ? 'opacity-40' : ''}`}>
                   <div>
                     <p className="text-xs font-medium">{ic(item.label)}</p>
-                    <p className="text-[10px] text-muted-foreground">{item.sub}</p>
+                    <p className="text-[11px] text-muted-foreground">{item.sub}</p>
                   </div>
                   <Toggle active={item.active} onClick={item.toggle} disabled={item.disabled} />
                 </label>
@@ -281,18 +283,18 @@ export default function PayslipPage() {
           </div>
         )}
 
-        {error && <p className="text-xs text-red-500">{error}</p>}
+        {error && <p className="text-xs text-red-600">{error}</p>}
 
         <Button
           onClick={handleRecord}
           disabled={saving || gross <= 0}
-          className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white font-semibold"
+          className="w-full h-12 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"
         >
-          {ic(saving ? '⏳ 记录中...' : '💾 一键记录本月工资')}
+          {ic(saving ? L('⏳ 记录中...') : L('💾 一键记录本月工资'))}
         </Button>
 
         <p className="text-[11px] text-center text-muted-foreground">
-          记录后将在「交易记录」和「投资」中看到对应条目
+          {L('记录后将在「交易记录」和「投资」中看到对应条目')}
         </p>
       </div>
     </div>

@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { useLang } from '@/lib/i18n/LanguageProvider'
+import type { Say } from '@/lib/i18n/say'
 
 // ── Malaysian states ──────────────────────────────────────────
 const MY_STATES = [
@@ -24,30 +26,30 @@ interface StepInfo {
   features: string[]
 }
 
-const STEP_INFO: StepInfo[] = [
+const stepInfo = (L: Say): StepInfo[] => [
   {
     emoji: '👋',
-    title: '认识你一下',
-    subtitle: '基本个人资料',
-    features: ['🔮 财运分析（生肖/星座）', '📊 年龄段收入对比', '💰 EPF退休规划推算'],
+    title: L('认识你一下'),
+    subtitle: L('基本个人资料'),
+    features: [L('🔮 财运分析（生肖/星座）'), L('📊 年龄段收入对比'), L('💰 EPF退休规划推算')],
   },
   {
     emoji: '📍',
-    title: '工作与收入',
-    subtitle: '地区、职业和月收入',
-    features: ['📊 槟城/马来西亚本地收入对比', '💼 职业相符度分析', '📈 财务健康评分'],
+    title: L('工作与收入'),
+    subtitle: L('地区、职业和月收入'),
+    features: [L('📊 槟城/马来西亚本地收入对比'), L('💼 职业相符度分析'), L('📈 财务健康评分')],
   },
   {
     emoji: '👨‍👩‍👧',
-    title: '家庭状况',
-    subtitle: '婚姻与子女',
-    features: ['🏛️ PCB月扣税精确计算', '📋 LHDN税务减免优化', '💡 家庭财务规划建议'],
+    title: L('家庭状况'),
+    subtitle: L('婚姻与子女'),
+    features: [L('🏛️ PCB月扣税精确计算'), L('📋 LHDN税务减免优化'), L('💡 家庭财务规划建议')],
   },
   {
     emoji: '📱',
-    title: '联系方式',
-    subtitle: '方便接收提醒（选填）',
-    features: ['🤖 Telegram 财务机器人', '📬 Telegram 消费提醒', '🔔 账单到期推送通知'],
+    title: L('联系方式'),
+    subtitle: L('方便接收提醒（选填）'),
+    features: [L('🤖 Telegram 财务机器人'), L('📬 Telegram 消费提醒'), L('🔔 账单到期推送通知')],
   },
 ]
 
@@ -71,7 +73,7 @@ function ToggleGroup<T extends string>({
           className={cn(
             'px-4 py-2 rounded-xl border text-sm font-medium transition-colors',
             value === opt.value
-              ? 'bg-emerald-500 border-emerald-500 text-white'
+              ? 'bg-emerald-700 border-emerald-700 text-white'
               : 'border-border hover:bg-muted text-muted-foreground'
           )}
         >
@@ -85,6 +87,7 @@ function ToggleGroup<T extends string>({
 // ─────────────────────────────────────────────────────────────
 
 export default function OnboardingPage() {
+  const { L } = useLang()
   const router = useRouter()
   const [step, setStep] = useState(1)
   const [saving, setSaving] = useState(false)
@@ -152,7 +155,7 @@ export default function OnboardingPage() {
     else saveAndFinish()
   }
 
-  const info = STEP_INFO[step - 1]!
+  const info = stepInfo(L)[step - 1]!
   const pct = Math.round((step / TOTAL_STEPS) * 100)
 
   return (
@@ -192,7 +195,7 @@ export default function OnboardingPage() {
 
           {/* Feature unlock hint */}
           <div className="mt-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 space-y-1">
-            <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">填写后解锁</p>
+            <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">{L('填写后解锁')}</p>
             {info.features.map(f => (
               <p key={f} className="text-xs text-emerald-700 dark:text-emerald-400">{f}</p>
             ))}
@@ -205,32 +208,32 @@ export default function OnboardingPage() {
           {step === 1 && (
             <>
               <div>
-                <p className="text-sm font-medium mb-1.5">姓名 <span className="text-red-400">*</span></p>
+                <p className="text-sm font-medium mb-1.5">{L('姓名')}{' '}<span className="text-red-600">*</span></p>
                 <Input
                   value={fullName}
                   onChange={e => setFullName(e.target.value)}
-                  placeholder="你的名字"
+                  placeholder={L('你的名字')}
                   className="h-12 text-base"
                   autoFocus
                 />
               </div>
               <div>
-                <p className="text-sm font-medium mb-1.5">出生日期</p>
+                <p className="text-sm font-medium mb-1.5">{L('出生日期')}</p>
                 <Input
                   type="date"
                   value={dob}
                   onChange={e => setDob(e.target.value)}
                   className="h-12 text-base"
                 />
-                <p className="text-xs text-muted-foreground mt-1">用于财运分析、年龄段对比、EPF退休规划</p>
+                <p className="text-xs text-muted-foreground mt-1">{L('用于财运分析、年龄段对比、EPF退休规划')}</p>
               </div>
               <div>
-                <p className="text-sm font-medium mb-2">性别</p>
+                <p className="text-sm font-medium mb-2">{L('性别')}</p>
                 <ToggleGroup
                   options={[
-                    { value: 'male', label: '👨 男' },
-                    { value: 'female', label: '👩 女' },
-                    { value: 'other', label: '🙅 不透露' },
+                    { value: 'male', label: L('👨 男') },
+                    { value: 'female', label: L('👩 女') },
+                    { value: 'other', label: L('🙅 不透露') },
                   ]}
                   value={gender}
                   onChange={setGender}
@@ -242,7 +245,7 @@ export default function OnboardingPage() {
           {step === 2 && (
             <>
               <div>
-                <p className="text-sm font-medium mb-1.5">所在州属</p>
+                <p className="text-sm font-medium mb-1.5">{L('所在州属')}</p>
                 <div className="flex flex-wrap gap-2">
                   {MY_STATES.map(s => (
                     <button
@@ -252,7 +255,7 @@ export default function OnboardingPage() {
                       className={cn(
                         'px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors',
                         state === s
-                          ? 'bg-emerald-500 border-emerald-500 text-white'
+                          ? 'bg-emerald-700 border-emerald-700 text-white'
                           : 'border-border hover:bg-muted text-muted-foreground'
                       )}
                     >
@@ -262,26 +265,26 @@ export default function OnboardingPage() {
                 </div>
               </div>
               <div>
-                <p className="text-sm font-medium mb-1.5">职业 / 行业</p>
+                <p className="text-sm font-medium mb-1.5">{L('职业 / 行业')}</p>
                 <Input
                   value={occupation}
                   onChange={e => setOccupation(e.target.value)}
-                  placeholder="例：IT工程师、销售经理、自雇"
+                  placeholder={L('例：IT工程师、销售经理、自雇')}
                   className="h-12 text-base"
                 />
               </div>
               <div>
-                <p className="text-sm font-medium mb-1.5">月收入（税前，RM）</p>
+                <p className="text-sm font-medium mb-1.5">{L('月收入（税前，RM）')}</p>
                 <Input
                   type="number"
                   min="0"
                   step="100"
                   value={monthlyIncome}
                   onChange={e => setMonthlyIncome(e.target.value)}
-                  placeholder="例：5000"
+                  placeholder={L('例：5000')}
                   className="h-12 text-base"
                 />
-                <p className="text-xs text-muted-foreground mt-1">仅用于 AI 财务评估，数据储存在您的账号中</p>
+                <p className="text-xs text-muted-foreground mt-1">{L('仅用于 AI 财务评估，数据储存在您的账号中')}</p>
               </div>
             </>
           )}
@@ -289,21 +292,21 @@ export default function OnboardingPage() {
           {step === 3 && (
             <>
               <div>
-                <p className="text-sm font-medium mb-2">婚姻状态</p>
+                <p className="text-sm font-medium mb-2">{L('婚姻状态')}</p>
                 <ToggleGroup
                   options={[
-                    { value: 'single',   label: '💙 单身' },
-                    { value: 'married',  label: '💍 已婚' },
-                    { value: 'divorced', label: '📄 离婚' },
-                    { value: 'widowed',  label: '🕊️ 丧偶' },
+                    { value: 'single',   label: L('💙 单身') },
+                    { value: 'married',  label: L('💍 已婚') },
+                    { value: 'divorced', label: L('📄 离婚') },
+                    { value: 'widowed',  label: L('🕊️ 丧偶') },
                   ]}
                   value={maritalStatus}
                   onChange={setMaritalStatus}
                 />
-                <p className="text-xs text-muted-foreground mt-2">影响 PCB 月扣税计算（已婚多 RM4,000 配偶减免）</p>
+                <p className="text-xs text-muted-foreground mt-2">{L('影响 PCB 月扣税计算（已婚多 RM4,000 配偶减免）')}</p>
               </div>
               <div>
-                <p className="text-sm font-medium mb-2">子女人数</p>
+                <p className="text-sm font-medium mb-2">{L('子女人数')}</p>
                 <div className="flex items-center gap-4">
                   <button
                     type="button"
@@ -316,9 +319,9 @@ export default function OnboardingPage() {
                     onClick={() => setChildrenCount(c => Math.min(10, c + 1))}
                     className="w-10 h-10 rounded-full border border-border hover:bg-muted text-xl font-bold flex items-center justify-center"
                   >+</button>
-                  <span className="text-sm text-muted-foreground">人</span>
+                  <span className="text-sm text-muted-foreground">{L('人')}</span>
                 </div>
-                <p className="text-xs text-muted-foreground mt-2">影响税务减免（每位子女 RM2,000 ~ RM8,000）</p>
+                <p className="text-xs text-muted-foreground mt-2">{L('影响税务减免（每位子女 RM2,000 ~ RM8,000）')}</p>
               </div>
             </>
           )}
@@ -326,25 +329,25 @@ export default function OnboardingPage() {
           {step === 4 && (
             <>
               <div>
-                <p className="text-sm font-medium mb-1.5">手机号码（含国码，不含 +）</p>
+                <p className="text-sm font-medium mb-1.5">{L('手机号码（含国码，不含 +）')}</p>
                 <Input
                   value={phone}
                   onChange={e => setPhone(e.target.value)}
-                  placeholder="例：60123456789"
+                  placeholder={L('例：60123456789')}
                   inputMode="tel"
                   className="h-12 text-base font-mono"
                 />
-                <p className="text-xs text-muted-foreground mt-1">用于账单到期推送通知</p>
+                <p className="text-xs text-muted-foreground mt-1">{L('用于账单到期推送通知')}</p>
               </div>
               {/* Final skip warning */}
               {showSkipWarning && (
                 <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-700 space-y-2">
-                  <p className="text-sm font-semibold text-amber-800 dark:text-amber-400"><Icon e="⚠️" /> 跳过后部分功能受限</p>
+                  <p className="text-sm font-semibold text-amber-800 dark:text-amber-400"><Icon e="⚠️" />{' '}{L('跳过后部分功能受限')}</p>
                   <p className="text-xs text-amber-700 dark:text-amber-500">
-                    没有个人信息，以下功能将无法使用：财运分析、个人财务评估、PCB精确计算、Telegram通知。
+                    {L('没有个人信息，以下功能将无法使用：财运分析、个人财务评估、PCB精确计算、Telegram通知。')}
                   </p>
                   <p className="text-xs text-amber-700 dark:text-amber-500">
-                    你可以随时在 <strong>设置 → 个人资料</strong> 补填信息。
+                    {L('你可以随时在')}{' '}<strong>{L('设置 → 个人资料')}</strong>{' '}{L('补填信息。')}
                   </p>
                 </div>
               )}
@@ -357,9 +360,9 @@ export default function OnboardingPage() {
           <Button
             onClick={nextStep}
             disabled={saving || (step === 1 && !fullName.trim())}
-            className="w-full h-12 bg-emerald-500 hover:bg-emerald-600 text-white text-base font-semibold"
+            className="w-full h-12 bg-emerald-700 hover:bg-emerald-800 text-white text-base font-semibold"
           >
-            {ic(saving ? '保存中...' : step === TOTAL_STEPS ? '🎉 完成设置' : '下一步 →')}
+            {ic(saving ? L('保存中...') : step === TOTAL_STEPS ? L('🎉 完成设置') : L('下一步 →'))}
           </Button>
 
           {step > 1 && (
@@ -368,7 +371,7 @@ export default function OnboardingPage() {
               onClick={() => setStep(s => s - 1)}
               className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              ← 返回上一步
+              {L('← 返回上一步')}
             </button>
           )}
 
@@ -385,8 +388,8 @@ export default function OnboardingPage() {
             className="w-full py-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
           >
             {step === TOTAL_STEPS
-              ? showSkipWarning ? '我了解，跳过并进入 App →' : '跳过此步骤'
-              : '跳过此步骤 →'
+              ? showSkipWarning ? L('我了解，跳过并进入 App →') : L('跳过此步骤')
+              : L('跳过此步骤 →')
             }
           </button>
         </div>
@@ -398,7 +401,7 @@ export default function OnboardingPage() {
             onClick={() => saveAndFinish()}
             className="mt-2 w-full py-2 text-[11px] text-muted-foreground/60 hover:text-muted-foreground transition-colors"
           >
-            跳过全部，直接进入 App（部分功能无法使用）
+            {L('跳过全部，直接进入 App（部分功能无法使用）')}
           </button>
         )}
       </div>

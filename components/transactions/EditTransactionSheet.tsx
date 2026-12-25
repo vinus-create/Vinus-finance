@@ -40,7 +40,7 @@ interface Props {
 }
 
 export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Props) {
-  const { t, lang } = useLang()
+  const { t, lang, L } = useLang()
   const [type, setType] = useState<TransactionType>(txn.type)
   const [amount, setAmount] = useState(txn.amount)
   const [description, setDescription] = useState(txn.merchant_name || txn.description || '')
@@ -134,7 +134,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
           .neq('id', txn.id)
           .select('id')
         if (synced && synced.length > 0) {
-          toast.success(`已同步 ${synced.length} 笔「${description.trim()}」交易为相同分类`)
+          toast.success(L('已同步 {n} 笔「{description}」交易为相同分类', { n: synced.length, description: description.trim() }))
         }
       }
 
@@ -174,7 +174,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                 key={tp}
                 onClick={() => handleTypeChange(tp)}
                 className={`py-2 text-xs rounded-lg border transition-colors ${
-                  type === tp ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-border hover:bg-muted'
+                  type === tp ? 'bg-emerald-700 border-emerald-700 text-white' : 'border-border hover:bg-muted'
                 }`}
               >
                 {ic(tp === 'expense' ? t.preview_type_expense : tp === 'income' ? t.preview_type_income : t.preview_type_transfer)}
@@ -192,7 +192,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                   onClick={() => setLedger(l)}
                   className={`px-3 py-1.5 transition-colors ${
                     ledger === l
-                      ? 'bg-emerald-500 text-white font-semibold'
+                      ? 'bg-emerald-700 text-white font-semibold'
                       : 'bg-background text-muted-foreground hover:bg-muted'
                   }`}
                 >
@@ -232,14 +232,14 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
               className="h-10 text-sm bg-background"
               value={time}
               onChange={e => setTime(e.target.value)}
-              placeholder="时间（选填）"
+              placeholder={L('时间（选填）')}
             />
           </div>
 
           {/* Category picker */}
           {type !== 'transfer' && (
             <div className="space-y-1.5">
-              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">{t.edit_txn_category_label}</p>
+              <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{t.edit_txn_category_label}</p>
               <button
                 onClick={() => setShowCatPicker(!showCatPicker)}
                 className="flex items-center gap-2 w-full px-3 py-2 rounded-lg border border-border bg-background text-sm hover:bg-muted transition-colors"
@@ -259,9 +259,9 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                         setShowCatPicker(false)
                       }}
                       className={cn(
-                        'flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-[10px] transition-colors',
+                        'flex flex-col items-center gap-0.5 p-1.5 rounded-lg text-[11px] transition-colors',
                         currentCatValue === opt.value
-                          ? 'bg-emerald-500 text-white'
+                          ? 'bg-emerald-700 text-white'
                           : 'bg-background hover:bg-muted'
                       )}
                     >
@@ -276,7 +276,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
 
           {/* Account picker */}
           <div className="space-y-1.5">
-            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">{t.preview_account_label}</p>
+            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{t.preview_account_label}</p>
             <div className="flex gap-1.5 flex-wrap">
               {accounts.map(acct => (
                 <button
@@ -284,7 +284,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                   onClick={() => setAccountName(acct.name)}
                   className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-full border transition-colors ${
                     accountName === acct.name
-                      ? 'bg-emerald-500 border-emerald-500 text-white'
+                      ? 'bg-emerald-700 border-emerald-700 text-white'
                       : 'border-border hover:bg-muted'
                   }`}
                 >
@@ -297,13 +297,13 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
 
           {type !== 'transfer' && <ReceiptField txnId={txn.id} />}
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p className="text-xs text-red-600">{error}</p>}
 
           {/* Save / Cancel */}
           <div className="grid grid-cols-2 gap-2 pt-1 pb-4">
             <Button variant="outline" onClick={onClose} disabled={saving}>{t.cancel}</Button>
             <Button
-              className="bg-emerald-500 text-white hover:bg-emerald-600"
+              className="bg-emerald-700 text-white hover:bg-emerald-800"
               onClick={handleSave}
               disabled={saving || amount <= 0}
             >

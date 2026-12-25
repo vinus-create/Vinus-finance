@@ -84,7 +84,7 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount }: Pro
         {batch.active && (
           <span className={cn(
             'w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 text-[11px] font-bold',
-            isSelected ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-muted-foreground/40'
+            isSelected ? 'bg-emerald-700 border-emerald-700 text-white' : 'border-muted-foreground/40'
           )}>
             {isSelected && '✓'}
           </span>
@@ -94,7 +94,7 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount }: Pro
           <div className="flex items-center gap-1.5">
             <p className="text-sm font-medium truncate">{name}</p>
             {localTxn.ledger === 'business' && (
-              <span className="shrink-0 text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-semibold">
+              <span className="shrink-0 text-[11px] bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-semibold">
                 <Icon e="🏪" />
               </span>
             )}
@@ -113,7 +113,7 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount }: Pro
         </div>
         <p className={cn(
           'text-sm font-semibold shrink-0',
-          positive ? 'text-emerald-600' : 'text-foreground'
+          positive ? 'text-emerald-700' : 'text-foreground'
         )}>
           {positive ? '+' : '−'}{cur} {Number(localTxn.amount).toFixed(2)}
         </p>

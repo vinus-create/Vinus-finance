@@ -11,7 +11,7 @@ export default async function ReceivablesPage() {
   if (!user) redirect('/login')
   const supabase = await createClient()
 
-  const { t } = await getServerTranslations()
+  const { t, L } = await getServerTranslations()
 
   const [{ data }, { data: accounts }] = await Promise.all([
     supabase.from('receivables').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
@@ -30,10 +30,10 @@ export default async function ReceivablesPage() {
       {unpaid.length > 0 && (
         <div className="mx-4 mt-4 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
           <p className="text-xs text-muted-foreground">{t.receivables_total_owed}</p>
-          <p className="text-2xl font-bold text-amber-600">
+          <p className="text-2xl font-bold text-amber-700">
             RM {totalOwed.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5">{unpaid.length} 人欠款</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{L('{n} 人欠款', { n: unpaid.length })}</p>
         </div>
       )}
 

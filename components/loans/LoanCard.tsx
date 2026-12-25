@@ -32,7 +32,7 @@ interface Props {
 
 export default function LoanCard({ loan }: Props) {
   const router = useRouter()
-  const { t } = useLang()
+  const { t, L } = useLang()
 
   const [editOpen, setEditOpen] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
@@ -71,7 +71,7 @@ export default function LoanCard({ loan }: Props) {
       updated_at: new Date().toISOString(),
     }).eq('id', loan.id)
     if (error) toast.error(error.message)
-    else { toast.success(`${loan.name} 已更新到最新一期`); router.refresh() }
+    else { toast.success(L('{name} 已更新到最新一期', { name: loan.name })); router.refresh() }
     setCatching(false)
   }
 
@@ -134,15 +134,15 @@ export default function LoanCard({ loan }: Props) {
           {/* Footer stats */}
           <div className="grid grid-cols-3 gap-2 pt-1">
             <div>
-              <p className="text-[10px] text-muted-foreground">{t.loan_monthly_label}</p>
+              <p className="text-[11px] text-muted-foreground">{t.loan_monthly_label}</p>
               <p className="text-xs font-semibold">{formatRM(loan.monthly_payment)}</p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground">{t.loan_remaining_months_label}</p>
+              <p className="text-[11px] text-muted-foreground">{t.loan_remaining_months_label}</p>
               <p className="text-xs font-semibold">{loan.remaining_months ?? '—'}</p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground">{t.loan_next_payment_label}</p>
+              <p className="text-[11px] text-muted-foreground">{t.loan_next_payment_label}</p>
               <p className="text-xs font-semibold">{loan.next_payment_date ?? '—'}</p>
             </div>
           </div>
@@ -150,11 +150,11 @@ export default function LoanCard({ loan }: Props) {
           {behind > 0 && (
             <div className="flex items-center gap-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300">
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold">有 {behind} 期到期还没记录</p>
-                <p className="text-xs">都还了的话，余额应该是 {formatRM(caughtUp)}</p>
+                <p className="text-sm font-semibold">{L('有 {behind} 期到期还没记录', { behind })}</p>
+                <p className="text-xs">{L('都还了的话，余额应该是 {caughtUp}', { caughtUp: formatRM(caughtUp) })}</p>
               </div>
               <button onClick={catchUp} disabled={catching} className="h-11 px-4 rounded-full bg-amber-700 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-40">
-                {catching ? '…' : '都还了'}
+                {catching ? '…' : L('都还了')}
               </button>
             </div>
           )}
@@ -163,7 +163,7 @@ export default function LoanCard({ loan }: Props) {
           <div className="grid grid-cols-2 gap-2 pt-1">
             <Button
               size="sm"
-              className="bg-emerald-500 hover:bg-emerald-600 text-white text-xs h-8"
+              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs h-8"
               onClick={() => setPayOpen(true)}
             >
               <Icon e="💰" /> {t.loan_pay_btn}
@@ -201,7 +201,7 @@ export default function LoanCard({ loan }: Props) {
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-xs h-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                className="text-xs h-8 text-red-600 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
                 onClick={() => setConfirmDelete(true)}
               >
                 <Icon e="🗑️" /> {t.delete}

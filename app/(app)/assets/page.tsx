@@ -38,7 +38,7 @@ export default async function AssetsPage() {
           {totalCost > 0 && (
             <div>
               <p className="text-xs text-muted-foreground">{t.asset_gain_loss}</p>
-              <p className={`text-lg font-bold ${totalValue >= totalCost ? 'text-emerald-600' : 'text-red-500'}`}>
+              <p className={`text-lg font-bold ${totalValue >= totalCost ? 'text-emerald-700' : 'text-red-600'}`}>
                 {totalValue >= totalCost ? '+' : ''}RM {(totalValue - totalCost).toLocaleString('en-MY', { minimumFractionDigits: 2 })}
               </p>
             </div>

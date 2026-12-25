@@ -32,7 +32,7 @@ export default function QuickAddSheet({ open, onOpenChange, defaultTab = 'text' 
   const [parsed, setParsed] = useState<ParsedTransaction[] | null>(null)
   const [detectedAccount, setDetectedAccount] = useState<DetectedAccount | null>(null)
   const [ingestMeta, setIngestMeta] = useState<IngestMeta | null>(null)
-  const { t } = useLang()
+  const { t, L } = useLang()
   const router = useRouter()
 
   function handleParsed(transactions: ParsedTransaction[], acct?: DetectedAccount | null, meta?: IngestMeta | null) {
@@ -107,7 +107,7 @@ export default function QuickAddSheet({ open, onOpenChange, defaultTab = 'text' 
               </TabsTrigger>
               <TabsTrigger value="transfer" className="text-xs py-2 flex-col gap-0.5 h-auto">
                 <span><Icon e="↔️" /></span>
-                <span>转账</span>
+                <span>{L('转账')}</span>
               </TabsTrigger>
             </TabsList>
             <TabsContent value="text">

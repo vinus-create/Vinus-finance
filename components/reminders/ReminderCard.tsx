@@ -83,7 +83,7 @@ export default function ReminderCard({ reminder }: Props) {
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-sm">{reminder.title}</p>
                 {reminder.amount != null && (
-                  <p className="text-sm font-semibold shrink-0 text-orange-500">
+                  <p className="text-sm font-semibold shrink-0 text-orange-700">
                     RM {Number(reminder.amount).toFixed(2)}
                   </p>
                 )}
@@ -97,9 +97,9 @@ export default function ReminderCard({ reminder }: Props) {
                 <span className={cn(
                   'text-xs px-2 py-0.5 rounded-full font-medium',
                   isOverdue
-                    ? 'bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400'
+                    ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400'
                     : isDueSoon
-                    ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400'
+                    ? 'bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-400'
                     : 'bg-muted text-muted-foreground'
                 )}>
                   {ic(isOverdue
@@ -118,7 +118,7 @@ export default function ReminderCard({ reminder }: Props) {
           {/* Mark done button */}
           <Button
             size="sm"
-            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-9 text-xs"
+            className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-9 text-xs"
             onClick={markDone}
             disabled={loading}
           >
@@ -153,7 +153,7 @@ export default function ReminderCard({ reminder }: Props) {
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-xs h-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                className="text-xs h-8 text-red-600 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
                 onClick={() => setConfirmDelete(true)}
               >
                 <Icon e="🗑️" /> {t.delete}

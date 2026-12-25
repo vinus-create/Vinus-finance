@@ -51,7 +51,7 @@ function loanToForm(loan: Loan) {
 
 export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
   const router = useRouter()
-  const { t } = useLang()
+  const { t, L } = useLang()
   const isEdit = !!loan
 
   const [saving, setSaving] = useState(false)
@@ -157,7 +157,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
         const { error: remErr } = await supabase.from('reminders').insert({
           user_id: user.id,
           linked_loan_id: loanId,
-          title: `${form.name.trim()} 月供`,
+          title: L('{name} 月供', { name: form.name.trim() }),
           amount: calc.monthly,
           currency: 'MYR',
           due_date: nextPaymentDateStr,
@@ -167,7 +167,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
           notify_email: false,
           days_before: 3,
         })
-        if (remErr) toast.error('贷款已保存，但还款提醒没有设好')
+        if (remErr) toast.error(L('贷款已保存，但还款提醒没有设好'))
       }
 
       onOpenChange(false)
@@ -232,13 +232,13 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
                     className="accent-emerald-500"
                   />
                   <span className="text-sm">{ic(m.label)}</span>
-                  {m.isIslamic && <span className="text-[10px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-full">{t.method_islamic_badge}</span>}
+                  {m.isIslamic && <span className="text-[11px] text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-full">{t.method_islamic_badge}</span>}
                 </label>
               ))}
             </div>
             {/* Hire-Purchase (Amendment) Act 2026 */}
             {form.loan_type === 'car_loan' && form.interest_method === 'flat_rate' && form.start_date >= '2026-06-01' && (
-              <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">2026 年 6 月 1 日起签的车贷，利息改按「余额递减」计算，不再用固定利率。请看合约再选。</p>
+              <p className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900">{L('2026 年 6 月 1 日起签的车贷，利息改按「余额递减」计算，不再用固定利率。请看合约再选。')}</p>
             )}
           </div>
 
@@ -286,7 +286,7 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
               <div className="flex justify-between items-start">
                 <div>
                   <p className="text-xs text-emerald-700 dark:text-emerald-400">{t.form_monthly_est}</p>
-                  <p className="text-xl font-bold text-emerald-600">
+                  <p className="text-xl font-bold text-emerald-700">
                     RM {calc.monthly.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
                   </p>
                   <p className="text-xs text-muted-foreground">
@@ -307,8 +307,8 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
           <div className="p-3 rounded-xl bg-muted">
             <label className="flex items-center justify-between cursor-pointer">
               <div>
-                <p className="text-sm font-medium"><Icon e="🔔" /> 添加至账单提醒</p>
-                <p className="text-xs text-muted-foreground">每月还款前 3 天提醒</p>
+                <p className="text-sm font-medium"><Icon e="🔔" />{' '}{L('添加至账单提醒')}</p>
+                <p className="text-xs text-muted-foreground">{L('每月还款前 3 天提醒')}</p>
               </div>
               <button
                 onClick={() => setAutoRemind(v => !v)}
@@ -319,10 +319,10 @@ export default function AddLoanSheet({ open, onOpenChange, loan }: Props) {
             </label>
           </div>
 
-          {error && <p className="text-xs text-red-500">{error}</p>}
+          {error && <p className="text-xs text-red-600">{error}</p>}
 
           <Button
-            className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+            className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
             onClick={handleSave}
             disabled={saving}
           >

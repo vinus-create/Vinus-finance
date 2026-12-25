@@ -54,7 +54,7 @@ interface Props {
 }
 
 export default function SavingsGoalsClient({ active, completed, userDob }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const router = useRouter()
   const [addOpen, setAddOpen] = useState(false)
   useFabAction(() => setAddOpen(true))
@@ -174,20 +174,20 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
             <div>
               <p className="font-semibold text-sm">{goal.name}</p>
               {goal.is_completed ? (
-                <span className="text-xs text-emerald-600 font-medium">{ic(t.goal_completed_badge)}</span>
+                <span className="text-xs text-emerald-700 font-medium">{ic(t.goal_completed_badge)}</span>
               ) : goal.target_date ? (
                 <div className="flex items-center gap-2 flex-wrap">
-                  <p className={cn('text-xs', isOverdue ? 'text-red-500 font-medium' : 'text-muted-foreground')}>
+                  <p className={cn('text-xs', isOverdue ? 'text-red-600 font-medium' : 'text-muted-foreground')}>
                     {ic(isOverdue ? t.receivable_overdue : `${goal.target_date}`)}
                   </p>
                   {ageAtTarget !== null && ageAtTarget > 0 && (
-                    <span className="text-[10px] bg-purple-100 text-purple-700 dark:bg-purple-950/30 dark:text-purple-400 px-1.5 py-0.5 rounded-full font-medium">
-                      届时 {ageAtTarget} 岁
+                    <span className="text-[11px] bg-purple-100 text-purple-700 dark:bg-purple-950/30 dark:text-purple-400 px-1.5 py-0.5 rounded-full font-medium">
+                      {L('届时 {ageAtTarget} 岁', { ageAtTarget })}
                     </span>
                   )}
                   {monthsLeft !== null && monthsLeft > 0 && (
-                    <span className="text-[10px] text-muted-foreground">
-                      剩 {monthsLeft} 个月
+                    <span className="text-[11px] text-muted-foreground">
+                      {L('剩 {monthsLeft} 个月', { monthsLeft })}
                     </span>
                   )}
                 </div>
@@ -196,11 +196,11 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <button onClick={() => openEdit(goal)}
-              className="text-xs text-muted-foreground hover:text-emerald-600 px-2 py-1 rounded-lg hover:bg-muted transition-colors">
-              编辑
+              className="text-xs text-muted-foreground hover:text-emerald-700 px-2 py-1 rounded-lg hover:bg-muted transition-colors">
+              {L('编辑')}
             </button>
             <button onClick={() => handleDelete(goal.id)}
-              className="text-muted-foreground hover:text-red-500 text-lg leading-none px-1">×</button>
+              className="text-muted-foreground hover:text-red-600 text-lg leading-none px-1">×</button>
           </div>
         </div>
 
@@ -222,7 +222,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
           {!goal.is_completed && remaining > 0 && (
             <div className="text-right">
               <span className="text-muted-foreground">{t.goal_remaining}: </span>
-              <span className="font-medium text-orange-500">RM {remaining.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</span>
+              <span className="font-medium text-orange-700">RM {remaining.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</span>
             </div>
           )}
         </div>
@@ -232,21 +232,21 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
           <div className="flex items-center gap-2 p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800">
             <span className="text-base"><Icon e="📅" /></span>
             <div className="flex-1 min-w-0">
-              <p className="text-[10px] text-muted-foreground">每月需存</p>
+              <p className="text-[11px] text-muted-foreground">{L('每月需存')}</p>
               <p className="text-sm font-bold text-blue-600">
                 RM {monthlyNeeded.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
-                <span className="text-[10px] font-normal text-muted-foreground ml-1">/ 月 × {monthsLeft} 个月</span>
+                <span className="text-[11px] font-normal text-muted-foreground ml-1">{L('/ 月 ×')}{' '}{monthsLeft}{' '}{L('个月')}</span>
               </p>
             </div>
           </div>
         )}
         {!goal.is_completed && isOverdue && (
-          <p className="text-xs text-red-500 font-medium"><Icon e="⚠️" /> 已超过目标日期</p>
+          <p className="text-xs text-red-600 font-medium"><Icon e="⚠️" />{' '}{L('已超过目标日期')}</p>
         )}
 
         {!goal.is_completed && (
           <Button size="sm" onClick={() => { setDepositGoal(goal); setDepositAmount('') }}
-            className="w-full h-8 bg-emerald-500 hover:bg-emerald-600 text-white text-xs">
+            className="w-full h-8 bg-emerald-700 hover:bg-emerald-800 text-white text-xs">
             {t.goal_deposit_btn}
           </Button>
         )}
@@ -260,7 +260,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
       {!userDob && active.some(g => g.target_date) && (
         <div className="flex items-center gap-2 p-3 rounded-xl bg-purple-50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 text-xs text-purple-700 dark:text-purple-400">
           <span><Icon e="🎂" /></span>
-          <p>在<strong>设置 → 个人资料</strong>填写出生日期，可显示达成目标时的年龄</p>
+          <p>{L('在')}<strong>{L('设置 → 个人资料')}</strong>{L('填写出生日期，可显示达成目标时的年龄')}</p>
         </div>
       )}
 
@@ -302,7 +302,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
             </div>
 
             <div>
-              <p className="text-xs text-muted-foreground mb-2">颜色</p>
+              <p className="text-xs text-muted-foreground mb-2">{L('颜色')}</p>
               <div className="flex gap-2">
                 {COLORS.map(c => (
                   <button key={c} onClick={() => setColor(c)}
@@ -315,7 +315,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
             <div className="space-y-3">
               <div>
                 <p className="text-xs text-muted-foreground mb-1">{t.form_goal_name}</p>
-                <Input value={name} onChange={e => setName(e.target.value)} placeholder="例：买车首付、旅行基金" />
+                <Input value={name} onChange={e => setName(e.target.value)} placeholder={L('例：买车首付、旅行基金')} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -333,8 +333,8 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
               </div>
             </div>
 
-            {error && <p className="text-xs text-red-500">{error}</p>}
-            <Button onClick={handleAdd} disabled={saving} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white h-11">
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <Button onClick={handleAdd} disabled={saving} className="w-full bg-emerald-700 hover:bg-emerald-800 text-white h-11">
               {ic(saving ? t.loading : t.form_save_goal)}
             </Button>
           </div>
@@ -344,7 +344,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
       {/* Edit Sheet */}
       <Sheet open={!!editGoal} onOpenChange={v => { if (!v) { setEditGoal(null); resetForm() } }}>
         <SheetContent side="bottom" className="rounded-t-2xl max-h-[85dvh] overflow-y-auto pb-safe">
-          <SheetHeader className="mb-4"><SheetTitle><Icon e="✏️" /> 编辑目标</SheetTitle></SheetHeader>
+          <SheetHeader className="mb-4"><SheetTitle><Icon e="✏️" />{' '}{L('编辑目标')}</SheetTitle></SheetHeader>
           <div className="space-y-4 px-1 pb-6">
             <div>
               <p className="text-xs text-muted-foreground mb-2">{t.form_goal_emoji}</p>
@@ -358,7 +358,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
               </div>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground mb-2">颜色</p>
+              <p className="text-xs text-muted-foreground mb-2">{L('颜色')}</p>
               <div className="flex gap-2">
                 {COLORS.map(c => (
                   <button key={c} onClick={() => setColor(c)}
@@ -387,9 +387,9 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
                 <Input type="date" value={targetDate} onChange={e => setTargetDate(e.target.value)} />
               </div>
             </div>
-            {error && <p className="text-xs text-red-500">{error}</p>}
-            <Button onClick={handleEdit} disabled={saving} className="w-full bg-emerald-500 hover:bg-emerald-600 text-white h-11">
-              {ic(saving ? t.loading : '💾 保存更改')}
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <Button onClick={handleEdit} disabled={saving} className="w-full bg-emerald-700 hover:bg-emerald-800 text-white h-11">
+              {ic(saving ? t.loading : L('💾 保存更改'))}
             </Button>
           </div>
         </SheetContent>
@@ -408,7 +408,7 @@ export default function SavingsGoalsClient({ active, completed, userDob }: Props
                 onChange={e => setDepositAmount(e.target.value)} placeholder="100" />
             </div>
             <Button onClick={handleDeposit} disabled={saving || !depositAmount}
-              className="w-full bg-emerald-500 hover:bg-emerald-600 text-white h-11">
+              className="w-full bg-emerald-700 hover:bg-emerald-800 text-white h-11">
               {ic(saving ? t.loading : t.goal_deposit_save)}
             </Button>
           </div>

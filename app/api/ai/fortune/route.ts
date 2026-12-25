@@ -9,6 +9,11 @@ export const maxDuration = 30
 
 // ── Chinese zodiac ────────────────────────────────────────────
 const CHINESE_ZODIAC = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪']
+const SIGNS = {   // as shown on the screen, in the order of the lists here
+  en: { animal: ['Rat', 'Ox', 'Tiger', 'Rabbit', 'Dragon', 'Snake', 'Horse', 'Goat', 'Monkey', 'Rooster', 'Dog', 'Pig'], star: ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'] },
+  ms: { animal: ['Tikus', 'Lembu', 'Harimau', 'Arnab', 'Naga', 'Ular', 'Kuda', 'Kambing', 'Monyet', 'Ayam', 'Anjing', 'Babi'], star: ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'] },
+}
+const STARS = '♈♉♊♋♌♍♎♏♐♑♒♓'
 function getChineseZodiac(year: number): string {
   return CHINESE_ZODIAC[(year - 1900) % 12]!
 }
@@ -70,7 +75,7 @@ export async function POST() {
     })
   }
 
-  const { lang, L } = await getServerTranslations()
+  const { lang } = await getServerTranslations()
   const dobDate = new Date(dob)
   const birthYear = dobDate.getFullYear()
   const birthMonth = dobDate.getMonth() + 1
@@ -113,7 +118,11 @@ export async function POST() {
     return NextResponse.json({
       success: true,
       analysis,
-      meta: { chineseZodiac: L(chineseZodiac), westernZodiac: L(westernZodiac), lifePath, age, currentYear },
+      meta: {
+        chineseZodiac: lang === 'zh' ? chineseZodiac : SIGNS[lang].animal[CHINESE_ZODIAC.indexOf(chineseZodiac)],
+        westernZodiac: lang === 'zh' ? westernZodiac.split(' ')[0] : SIGNS[lang].star[STARS.indexOf(westernZodiac.split(' ')[1])],
+        lifePath, age, currentYear,
+      },
     })
   } catch (err) {
     console.error('[fortune]', err)

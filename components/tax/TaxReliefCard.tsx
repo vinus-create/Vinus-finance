@@ -64,7 +64,7 @@ export default function TaxReliefCard({ relief: { category, claimed_amount: clai
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <div className="text-right">
-              <p className="text-sm font-semibold text-emerald-600">
+              <p className="text-sm font-semibold text-emerald-700">
                 RM {effective.toFixed(2)}
               </p>
               {cap != null && (
@@ -77,13 +77,13 @@ export default function TaxReliefCard({ relief: { category, claimed_amount: clai
                 <button
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="text-[10px] font-semibold text-red-500 hover:text-red-600 px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/30"
+                  className="text-[11px] font-semibold text-red-700 hover:text-red-700 px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/30"
                 >
                   {deleting ? '…' : '✓'}
                 </button>
                 <button
                   onClick={() => setConfirmDel(false)}
-                  className="text-[10px] text-muted-foreground hover:text-foreground px-1.5 py-0.5"
+                  className="text-[11px] text-muted-foreground hover:text-foreground px-1.5 py-0.5"
                 >
                   {t.cancel}
                 </button>
@@ -91,7 +91,7 @@ export default function TaxReliefCard({ relief: { category, claimed_amount: clai
             ) : (
               <button
                 onClick={() => setConfirmDel(true)}
-                className="text-muted-foreground hover:text-red-500 transition-colors p-1 rounded"
+                className="text-muted-foreground hover:text-red-600 transition-colors p-1 rounded"
                 title={t.tax_delete_relief_confirm}
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

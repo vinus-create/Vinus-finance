@@ -14,20 +14,20 @@ import { Icon, IconTile, ic } from '@/components/ui/icon'
 export default function BottomNav() {
   const pathname = usePathname()
   const router = useRouter()
-  const { t } = useLang()
+  const { t, L } = useLang()
   const { fabAction } = useFab()
   const [menuOpen, setMenuOpen] = useState(false)
   const [customizeOpen, setCustomizeOpen] = useState(false)
 
   const DEFAULT_MORE_ITEMS = [
-    { href: '/tidy',           label: '一分钟整理',           emoji: '🧹' },
-    { href: '/business',       label: '生意损益',             emoji: '🏪' },
-    { href: '/receipts',       label: '单据夹',               emoji: '🗂️' },
+    { href: '/tidy',           label: L('一分钟整理'),           emoji: '🧹' },
+    { href: '/business',       label: L('生意损益'),             emoji: '🏪' },
+    { href: '/receipts',       label: L('单据夹'),               emoji: '🗂️' },
     { href: '/bills',          label: t.more_bills,          emoji: '🧾' },
     { href: '/budgets',        label: t.more_budgets,        emoji: '📊' },
     { href: '/loans',          label: t.more_loans,          emoji: '🏦' },
     { href: '/stocks',         label: t.more_stocks,         emoji: '📈' },
-    { href: '/payslip',        label: '月薪管理',             emoji: '💼' },
+    { href: '/payslip',        label: L('月薪管理'),             emoji: '💼' },
     { href: '/savings-goals',  label: t.more_savings_goals,  emoji: '🎯' },
     { href: '/receivables',    label: t.more_receivables,    emoji: '🤝' },
     { href: '/assets',         label: t.more_assets,         emoji: '🏠' },
@@ -73,7 +73,7 @@ export default function BottomNav() {
                 <button
                   key="fab"
                   onClick={() => fabAction ? fabAction() : router.push('/transactions?new=1')}
-                  className="flex items-center justify-center w-14 h-14 rounded-full bg-emerald-500 shadow-lg shadow-emerald-500/30 active:scale-95 transition-transform -mt-5"
+                  className="flex items-center justify-center w-14 h-14 rounded-full bg-emerald-700 shadow-lg shadow-emerald-700/30 active:scale-95 transition-transform -mt-5"
                   aria-label={t.nav_add_aria}
                 >
                   <Plus className="w-7 h-7 text-white" strokeWidth={2.5} />
@@ -89,7 +89,7 @@ export default function BottomNav() {
                     aria-label={t.nav_more}
                   >
                     <LayoutGrid className={cn('w-6 h-6', 'text-muted-foreground')} strokeWidth={1.5} />
-                    <span className="text-[10px] text-muted-foreground">{t.nav_more}</span>
+                    <span className="text-[11px] text-muted-foreground">{t.nav_more}</span>
                   </SheetTrigger>
                   <SheetContent side="bottom" className="rounded-t-2xl max-h-[85dvh] overflow-y-auto pb-safe">
                     <SheetHeader className="mb-1 flex flex-row items-center justify-between pr-8">
@@ -98,7 +98,7 @@ export default function BottomNav() {
                         onClick={() => { setMenuOpen(false); setCustomizeOpen(true) }}
                         className="text-xs text-muted-foreground hover:text-foreground px-3 py-2 rounded-lg bg-muted transition-colors"
                       >
-                        <Icon e="⚙️" /> 自定义排序
+                        <Icon e="⚙️" />{' '}{L('自定义排序')}
                       </button>
                     </SheetHeader>
                     <div className="grid grid-cols-2 gap-3 px-4"
@@ -131,10 +131,10 @@ export default function BottomNav() {
                 aria-current={isActive ? 'page' : undefined}
               >
                 <NavIcon
-                  className={cn('w-6 h-6', isActive ? 'text-emerald-600' : 'text-muted-foreground')}
+                  className={cn('w-6 h-6', isActive ? 'text-emerald-700' : 'text-muted-foreground')}
                   strokeWidth={isActive ? 2 : 1.5}
                 />
-                <span className={cn('text-[10px]', isActive ? 'text-emerald-600 font-semibold' : 'text-muted-foreground')}>
+                <span className={cn('text-[11px]', isActive ? 'text-emerald-700 font-semibold' : 'text-muted-foreground')}>
                   {ic(item.label)}
                 </span>
               </Link>

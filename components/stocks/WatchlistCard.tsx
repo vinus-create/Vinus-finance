@@ -53,7 +53,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
           <div className="flex items-center gap-2">
             <p className="font-bold">{item.ticker}</p>
             {item.exchange && (
-              <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
+              <span className="text-[11px] bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
                 {item.exchange}
               </span>
             )}
@@ -62,7 +62,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
             {priceData?.name ?? item.company_name ?? item.ticker}
           </p>
           {item.target_price && (
-            <p className={`text-xs mt-0.5 ${nearTarget ? 'text-orange-500 font-semibold' : 'text-blue-500'}`}>
+            <p className={`text-xs mt-0.5 ${nearTarget ? 'text-orange-700 font-semibold' : 'text-blue-600'}`}>
               {t.stocks_target_price}: ${item.target_price}
               {ic(nearTarget && ' ⚡')}
             </p>
@@ -74,7 +74,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
             <>
               <p className="text-base font-bold">${priceData.price.toFixed(2)}</p>
               {dayChange !== null && dayChangePct !== null && (
-                <p className={`text-xs ${dayChange >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+                <p className={`text-xs ${dayChange >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
                   {dayChange >= 0 ? '+' : ''}{dayChange.toFixed(2)} ({dayChangePct.toFixed(2)}%)
                 </p>
               )}
@@ -92,7 +92,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
             <button
               onClick={handleDelete}
               disabled={deleting}
-              className="flex-1 text-xs py-1.5 rounded-lg bg-red-500 text-white"
+              className="flex-1 text-xs py-1.5 rounded-lg bg-red-600 text-white"
             >
               <Icon e="⚠️" /> {t.confirm}
             </button>
@@ -106,7 +106,7 @@ export default function WatchlistCard({ item, priceData }: Props) {
         ) : (
           <button
             onClick={() => setConfirmDelete(true)}
-            className="flex-1 text-xs py-1.5 rounded-lg border border-border text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+            className="flex-1 text-xs py-1.5 rounded-lg border border-border text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
           >
             <Icon e="🗑️" /> {t.delete}
           </button>

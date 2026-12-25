@@ -49,7 +49,7 @@ export default function ReceiptParser({ onParsed }: Props) {
     try {
       const { status, data } = await ingestFile('image', file, L)
       if (status === 409 && data.error === 'duplicate_file') {
-        throw new Error('这张收据已经导入过了（相同照片）。')
+        throw new Error(L('这张收据已经导入过了（相同照片）。'))
       }
       if (!data.success) throw new Error(data.error ?? t.err_parse_failed)
       onParsed(data.transactions, null, {
@@ -103,11 +103,11 @@ export default function ReceiptParser({ onParsed }: Props) {
         </button>
       )}
 
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
 
       {file && (
         <Button
-          className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+          className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
           onClick={handleParse}
           disabled={loading}
         >

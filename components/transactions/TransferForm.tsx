@@ -9,12 +9,14 @@ import { createClient } from '@/lib/supabase/client'
 import type { Account } from '@/lib/types/app.types'
 import { todayMY } from '@/lib/utils/date'
 import { IconTile, ic } from '@/components/ui/icon'
+import { useLang } from '@/lib/i18n/LanguageProvider'
 
 interface Props {
   onSaved: () => void
 }
 
 export default function TransferForm({ onSaved }: Props) {
+  const { L } = useLang()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [fromAccount, setFromAccount] = useState('')
   const [toAccount, setToAccount] = useState('')
@@ -44,11 +46,11 @@ export default function TransferForm({ onSaved }: Props) {
   async function handleSave() {
     const amt = parseFloat(amount)
     if (!fromAccount || !toAccount || !amt || amt <= 0) {
-      setError('请填写所有必填项')
+      setError(L('请填写所有必填项'))
       return
     }
     if (fromAccount === toAccount) {
-      setError('来源和目标户口不能相同')
+      setError(L('来源和目标户口不能相同'))
       return
     }
     setSaving(true)
@@ -56,7 +58,7 @@ export default function TransferForm({ onSaved }: Props) {
     try {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) throw new Error('未登录')
+      if (!user) throw new Error(L('未登录'))
 
       // Insert transfer transaction
       const { error: insertErr } = await supabase.from('transactions').insert({
@@ -80,7 +82,7 @@ export default function TransferForm({ onSaved }: Props) {
 
       onSaved()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存失败')
+      setError(err instanceof Error ? err.message : L('保存失败'))
     } finally {
       setSaving(false)
     }
@@ -90,8 +92,8 @@ export default function TransferForm({ onSaved }: Props) {
     return (
       <div className="px-4 py-8 text-center text-sm text-muted-foreground">
         <p className="mb-2"><IconTile e="🏦" /></p>
-        <p>需要至少 2 个户口才能转账</p>
-        <p className="text-xs mt-1">请先在「户口」页面添加户口</p>
+        <p>{L('需要至少 2 个户口才能转账')}</p>
+        <p className="text-xs mt-1">{L('请先在「户口」页面添加户口')}</p>
       </div>
     )
   }
@@ -101,7 +103,7 @@ export default function TransferForm({ onSaved }: Props) {
       {/* From → To */}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">从 (From)</Label>
+          <Label className="text-xs text-muted-foreground">{L('从 (From)')}</Label>
           <div className="flex flex-col gap-1.5">
             {accounts.map(acct => (
               <button
@@ -112,7 +114,7 @@ export default function TransferForm({ onSaved }: Props) {
                 }}
                 className={`flex items-center gap-2 text-sm px-3 py-2 rounded-xl border text-left transition-colors ${
                   fromAccount === acct.name
-                    ? 'bg-emerald-500 border-emerald-500 text-white'
+                    ? 'bg-emerald-700 border-emerald-700 text-white'
                     : 'border-border hover:bg-muted'
                 }`}
               >
@@ -124,7 +126,7 @@ export default function TransferForm({ onSaved }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">到 (To)</Label>
+          <Label className="text-xs text-muted-foreground">{L('到 (To)')}</Label>
           <div className="flex flex-col gap-1.5">
             {accounts.map(acct => (
               <button
@@ -136,7 +138,7 @@ export default function TransferForm({ onSaved }: Props) {
                 disabled={fromAccount === acct.name}
                 className={`flex items-center gap-2 text-sm px-3 py-2 rounded-xl border text-left transition-colors ${
                   toAccount === acct.name
-                    ? 'bg-blue-500 border-blue-500 text-white'
+                    ? 'bg-blue-600 border-blue-600 text-white'
                     : fromAccount === acct.name
                     ? 'border-border opacity-30 cursor-not-allowed'
                     : 'border-border hover:bg-muted'
@@ -161,7 +163,7 @@ export default function TransferForm({ onSaved }: Props) {
 
       {/* Amount */}
       <div className="space-y-1.5">
-        <Label className="text-xs text-muted-foreground">金额 (RM)</Label>
+        <Label className="text-xs text-muted-foreground">{L('金额 (RM)')}</Label>
         <Input
           type="number"
           step="0.01"
@@ -176,7 +178,7 @@ export default function TransferForm({ onSaved }: Props) {
       {/* Date + Time */}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">日期</Label>
+          <Label className="text-xs text-muted-foreground">{L('日期')}</Label>
           <Input
             type="date"
             value={date}
@@ -185,7 +187,7 @@ export default function TransferForm({ onSaved }: Props) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">时间（选填）</Label>
+          <Label className="text-xs text-muted-foreground">{L('时间（选填）')}</Label>
           <Input
             type="time"
             value={time}
@@ -197,23 +199,23 @@ export default function TransferForm({ onSaved }: Props) {
 
       {/* Note */}
       <div className="space-y-1.5">
-        <Label className="text-xs text-muted-foreground">备注（选填）</Label>
+        <Label className="text-xs text-muted-foreground">{L('备注（选填）')}</Label>
         <Input
-          placeholder="例：转账买车贷"
+          placeholder={L('例：转账买车贷')}
           value={note}
           onChange={e => setNote(e.target.value)}
           className="h-10"
         />
       </div>
 
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
 
       <Button
-        className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+        className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
         onClick={handleSave}
         disabled={saving || !fromAccount || !toAccount || !amount}
       >
-        {ic(saving ? '保存中...' : '↔️ 确认转账')}
+        {ic(saving ? L('保存中...') : L('↔️ 确认转账'))}
       </Button>
     </div>
   )

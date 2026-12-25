@@ -40,7 +40,7 @@ export default function EarlySettlementSheet({ loan, open, onOpenChange }: Props
             <p className="text-xs text-emerald-700 dark:text-emerald-400 mb-1">
               {t.loan_settlement_amount}
             </p>
-            <p className="text-3xl font-bold text-emerald-600">
+            <p className="text-3xl font-bold text-emerald-700">
               RM {result.settlementAmount.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
             </p>
           </div>
@@ -71,7 +71,7 @@ function Row({ label, value, accent }: { label: string; value: string; accent?: 
   return (
     <div className="flex justify-between text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className={`font-medium ${accent ? 'text-emerald-600' : ''}`}>{value}</span>
+      <span className={`font-medium ${accent ? 'text-emerald-700' : ''}`}>{value}</span>
     </div>
   )
 }

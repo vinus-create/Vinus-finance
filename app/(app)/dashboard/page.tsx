@@ -40,7 +40,7 @@ export default async function DashboardPage({ searchParams }: Props) {
   if (!user) redirect('/login')
   const supabase = await createClient()
 
-  const { t, lang } = await getServerTranslations()
+  const { t, lang, L } = await getServerTranslations()
 
   const my = nowMY()  // Malaysia calendar, not the server's UTC
   const key = (y: number, m: number) => {   // m may be out of 1–12
@@ -166,13 +166,13 @@ export default async function DashboardPage({ searchParams }: Props) {
 
       {/* Net worth */}
       <Link href="/accounts" className="block mx-4 mt-3 p-4 rounded-2xl bg-card border border-border">
-        <p className="text-xs text-muted-foreground">{worth.complete ? '净资产' : '净资产（还没算房子、车和贷款）'}</p>
+        <p className="text-xs text-muted-foreground">{worth.complete ? L('净资产') : L('净资产（还没算房子、车和贷款）')}</p>
         <p className="text-2xl font-bold tabular-nums">{rm(worth.total)}</p>
         <div className={`grid ${worth.things > 0 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 mt-3 text-sm tabular-nums`}>
-          <div><p className="text-xs text-muted-foreground"><Icon e="💵" /> 现金</p>{rm(personalCash + businessCash)}</div>
-          <div><p className="text-xs text-muted-foreground"><Icon e="📈" /> 投资</p>{rm(invested)}</div>
-          {worth.things > 0 && <div><p className="text-xs text-muted-foreground"><Icon e="🏠" /> 房子、车等</p>{rm(worth.things)}</div>}
-          <div><p className="text-xs text-muted-foreground"><Icon e="💳" /> 欠款</p>{rm(worth.owe + (worth.complete ? worth.loans : 0))}</div>
+          <div><p className="text-xs text-muted-foreground"><Icon e="💵" />{' '}{L('现金')}</p>{rm(personalCash + businessCash)}</div>
+          <div><p className="text-xs text-muted-foreground"><Icon e="📈" />{' '}{L('投资')}</p>{rm(invested)}</div>
+          {worth.things > 0 && <div><p className="text-xs text-muted-foreground"><Icon e="🏠" />{' '}{L('房子、车等')}</p>{rm(worth.things)}</div>}
+          <div><p className="text-xs text-muted-foreground"><Icon e="💳" />{' '}{L('欠款')}</p>{rm(worth.owe + (worth.complete ? worth.loans : 0))}</div>
         </div>
       </Link>
 
@@ -182,13 +182,13 @@ export default async function DashboardPage({ searchParams }: Props) {
           {staleAccounts.length > 0 && (
             <Link href="/transactions?new=1&tab=pdf" className="p-4 rounded-2xl bg-card border border-border last:odd:col-span-2">
               <p className="flex items-center gap-3 text-2xl font-bold tabular-nums"><IconTile e="📥" />{staleAccounts.length}</p>
-              <p className="text-xs text-muted-foreground mt-1">个户口超过一个月没更新，一次选多份对账单导入</p>
+              <p className="text-xs text-muted-foreground mt-1">{L('个户口超过一个月没更新，一次选多份对账单导入')}</p>
             </Link>
           )}
           {untidy > 0 && (
             <Link href="/tidy" className="p-4 rounded-2xl bg-card border border-border last:odd:col-span-2">
               <p className="flex items-center gap-3 text-2xl font-bold tabular-nums"><IconTile e="🧹" />{untidy}</p>
-              <p className="text-xs text-muted-foreground mt-1">笔还没分类，点几下就整理好</p>
+              <p className="text-xs text-muted-foreground mt-1">{L('笔还没分类，点几下就整理好')}</p>
             </Link>
           )}
         </div>
@@ -207,7 +207,7 @@ export default async function DashboardPage({ searchParams }: Props) {
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
             {t.dashboard_recent}
           </h2>
-          <Link href="/transactions" className="text-sm text-emerald-600 font-medium">
+          <Link href="/transactions" className="text-sm text-emerald-700 font-medium">
             {t.dashboard_view_all}
           </Link>
         </div>
@@ -244,7 +244,7 @@ export default async function DashboardPage({ searchParams }: Props) {
                     <p className="text-sm font-medium truncate">{name}</p>
                     <p className="text-xs text-muted-foreground">{txn.transaction_date}</p>
                   </div>
-                  <p className={`text-sm font-semibold ml-3 shrink-0 ${txnType === 'income' ? 'text-emerald-600' : ''}`}>
+                  <p className={`text-sm font-semibold ml-3 shrink-0 ${txnType === 'income' ? 'text-emerald-700' : ''}`}>
                     {txnType === 'income' ? '+' : '−'}RM {Number(txn.amount).toFixed(2)}
                   </p>
                 </div>

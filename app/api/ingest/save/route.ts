@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
 const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
 
 async function save(request: NextRequest) {
+  const { L } = await getServerTranslations()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
@@ -285,7 +286,7 @@ async function save(request: NextRequest) {
           last_statement_date: s.statement_date ?? acct.last_statement_date,
           updated_at: new Date().toISOString(),
         }).eq('id', acct.id)
-        if (error) warning = (await getServerTranslations()).L('交易存好了，但户口余额没有更新，请再导入一次这份对账单')
+        if (error) warning = (await getServerTranslations()).L(L('交易存好了，但户口余额没有更新，请再导入一次这份对账单'))
       }
     }
   }

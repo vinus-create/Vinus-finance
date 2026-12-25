@@ -8,10 +8,11 @@ import { flow } from '@/lib/utils/money'
 
 // POST /api/digest — generate AI spending roast for the last 7 days
 export async function POST() {
+  const { L } = await getServerTranslations()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (!(await aiAllowed(user.id))) return NextResponse.json({ error: (await getServerTranslations()).L('今天用 AI 的次数太多了，请明天再试') }, { status: 429 })
+  if (!(await aiAllowed(user.id))) return NextResponse.json({ error: (await getServerTranslations()).L(L('今天用 AI 的次数太多了，请明天再试')) }, { status: 429 })
 
   // Fetch last 7 days of transactions
   const since = new Date()

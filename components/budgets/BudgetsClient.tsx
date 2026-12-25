@@ -30,22 +30,22 @@ interface Props {
 
 export default function BudgetsClient({ year, month, budgetList: budgets }: Props) {
   const router = useRouter()
-  const { t, lang } = useLang()
+  const { t, lang, L } = useLang()
   const customCats = useCustomCategories('expense')
   const [addOpen, setAddOpen] = useState(false)
   const [editItem, setEditItem] = useState<BudgetItem | null>(null)
   useFabAction(() => { setEditItem(null); setAddOpen(true) })
 
   async function handleDelete(item: BudgetItem) {
-    if (!confirm(`删除「${customCats.find(c => c.slug === item.category)?.label ?? getExpenseCategoryLabel(item.category, lang)}」预算？`)) return
+    if (!confirm(L('删除「{x}」预算？', { x: customCats.find(c => c.slug === item.category)?.label ?? getExpenseCategoryLabel(item.category, lang) }))) return
     try {
       const supabase = createClient()
       const { error } = await supabase.from('budgets').delete().eq('id', item.id)
       if (error) throw error
-      toast.success('预算已删除')
+      toast.success(L('预算已删除'))
       router.refresh()
     } catch {
-      toast.error('删除失败')
+      toast.error(L('删除失败'))
     }
   }
 

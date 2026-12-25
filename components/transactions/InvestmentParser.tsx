@@ -109,7 +109,7 @@ export default function InvestmentParser({ onParsed }: Props) {
         <div className="max-h-48 overflow-y-auto space-y-1 rounded-xl border border-border p-2">
           {result.trades.slice(0, 20).map((trade, i) => (
             <div key={i} className="flex items-center gap-2 text-xs px-2 py-1.5 rounded-lg bg-muted/50">
-              <span className={trade.trade_type === 'buy' ? 'text-emerald-600 font-bold' : 'text-red-500 font-bold'}>
+              <span className={trade.trade_type === 'buy' ? 'text-emerald-700 font-bold' : 'text-red-600 font-bold'}>
                 {trade.trade_type === 'buy' ? '▲' : '▼'}
               </span>
               <span className="font-semibold">{trade.ticker}</span>
@@ -123,7 +123,7 @@ export default function InvestmentParser({ onParsed }: Props) {
         </div>
       )}
 
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
 
       {saved && (
         <div className="p-3 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 text-sm text-center font-semibold">
@@ -135,7 +135,7 @@ export default function InvestmentParser({ onParsed }: Props) {
         <div className="space-y-2">
           {!result ? (
             <Button
-              className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+              className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
               onClick={handleParse}
               disabled={loading}
             >
@@ -143,7 +143,7 @@ export default function InvestmentParser({ onParsed }: Props) {
             </Button>
           ) : (
             <Button
-              className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+              className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
               onClick={handleSave}
               disabled={loading}
             >

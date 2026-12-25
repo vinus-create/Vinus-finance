@@ -8,8 +8,10 @@ import { Icon, IconTile } from '@/components/ui/icon'
 import { selectAll } from '@/lib/utils/select-all'
 import { todayMY } from '@/lib/utils/date'
 import { findRecurring, type PaidRow } from '@/lib/utils/recurring'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 export default async function BillsPage() {
+  const { L } = await getServerTranslations()
   const user = await getCachedUser()
   if (!user) redirect('/login')
   const supabase = await createClient()
@@ -50,25 +52,25 @@ export default async function BillsPage() {
 
   return (
     <div>
-      <PageHeader title="每月账单" />
+      <PageHeader title={L('每月账单')} />
       <div className="px-4 pb-24 space-y-5">
 
         {/* Combined summary */}
         <div className="mt-4 p-4 rounded-2xl bg-card border border-border space-y-3">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">每月固定总支出</p>
-          <p className="text-3xl font-bold text-red-500">
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{L('每月固定总支出')}</p>
+          <p className="text-3xl font-bold text-red-600">
             RM {totalFixed.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
           </p>
           <div className="grid grid-cols-2 gap-3 pt-1 border-t border-border">
             <div>
-              <p className="text-[10px] text-muted-foreground"><Icon e="🧾" /> 账单</p>
+              <p className="text-[11px] text-muted-foreground"><Icon e="🧾" />{' '}{L('账单')}</p>
               <p className="text-sm font-semibold">RM {totalBills.toFixed(2)}</p>
-              <p className="text-[10px] text-muted-foreground">{(bills ?? []).length} 项</p>
+              <p className="text-[11px] text-muted-foreground">{L('{n} 项', { n: (bills ?? []).length })}</p>
             </div>
             <div>
-              <p className="text-[10px] text-muted-foreground"><Icon e="🏦" /> 贷款月供</p>
+              <p className="text-[11px] text-muted-foreground"><Icon e="🏦" />{' '}{L('贷款月供')}</p>
               <p className="text-sm font-semibold">RM {totalLoans.toFixed(2)}</p>
-              <p className="text-[10px] text-muted-foreground">{(loans ?? []).length} 笔</p>
+              <p className="text-[11px] text-muted-foreground">{L('{n} 笔', { n: (loans ?? []).length })}</p>
             </div>
           </div>
         </div>
@@ -80,8 +82,8 @@ export default async function BillsPage() {
         {(loans ?? []).length > 0 && (
           <section>
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">贷款月供</p>
-              <Link href="/loans" className="text-xs text-emerald-600 hover:underline">管理 →</Link>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{L('贷款月供')}</p>
+              <Link href="/loans" className="text-xs text-emerald-700 hover:underline">{L('管理 →')}</Link>
             </div>
             <div className="space-y-2">
               {(loans ?? []).map(loan => (
@@ -91,14 +93,14 @@ export default async function BillsPage() {
                     <p className="text-sm font-semibold truncate">{loan.name}</p>
                     <p className="text-xs text-muted-foreground">{loan.lender_name ?? '—'}</p>
                     {loan.next_payment_date && (
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        下次还款：{loan.next_payment_date}
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {L('下次还款：')}{loan.next_payment_date}
                       </p>
                     )}
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-red-500">−RM {Number(loan.monthly_payment).toFixed(2)}</p>
-                    <p className="text-[10px] text-muted-foreground">每月</p>
+                    <p className="text-sm font-bold text-red-600">−RM {Number(loan.monthly_payment).toFixed(2)}</p>
+                    <p className="text-[11px] text-muted-foreground">{L('每月')}</p>
                   </div>
                 </div>
               ))}

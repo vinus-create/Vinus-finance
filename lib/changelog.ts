@@ -5,9 +5,21 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.115'
+export const APP_VERSION = '1.116'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.116',
+    date: '2026-12-25',
+    title: '👀 看得更清楚 + 英文和马来文完整了',
+    changes: [
+      '🟢 按钮改用深绿色，白字看得清楚；红色、橙色、灰色的小字也加深',
+      '🔍 画面可以用两只手指放大；最小的字变大一点',
+      '🌏 英文和马来文界面补齐 624 句，以前有 14 页会混着中文；日期和月份也照各自的语言写',
+      '🤖 AI 分析用你选的语言回答',
+      '♿ 选图标和填日期的地方，读屏软件也认得',
+    ],
+  },
   {
     version: '1.115',
     date: '2026-12-25',

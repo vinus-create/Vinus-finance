@@ -2,6 +2,7 @@
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { IconTile } from '@/components/ui/icon'
+import { useLang } from '@/lib/i18n/LanguageProvider'
 
 interface MenuItem {
   href: string
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export default function MenuCustomizeSheet({ open, onOpenChange, items, onOrderChange }: Props) {
+  const { L } = useLang()
   function move(index: number, dir: -1 | 1) {
     const next = [...items]
     const target = index + dir
@@ -30,10 +32,10 @@ export default function MenuCustomizeSheet({ open, onOpenChange, items, onOrderC
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="bottom" className="rounded-t-2xl max-h-[80dvh] overflow-y-auto">
         <SheetHeader className="px-4 pt-2">
-          <SheetTitle>自定义 Menu 排序</SheetTitle>
+          <SheetTitle>{L('自定义 Menu 排序')}</SheetTitle>
         </SheetHeader>
         <div className="px-4 pb-6 mt-3 space-y-2">
-          <p className="text-xs text-muted-foreground mb-3">用 ↑↓ 调整顺序，关闭后自动保存</p>
+          <p className="text-xs text-muted-foreground mb-3">{L('用 ↑↓ 调整顺序，关闭后自动保存')}</p>
           {items.map((item, i) => (
             <div key={item.href} className="flex items-center gap-3 p-3 rounded-xl bg-muted">
               <IconTile e={item.emoji} className="size-9 text-base" />

@@ -18,15 +18,15 @@ function ResultCard({ result, isIslamic }: { result: CalcResult; isIslamic: bool
       <div className="grid grid-cols-3 gap-2">
         <Card className="border-0 bg-emerald-50 dark:bg-emerald-950/40">
           <CardContent className="p-3 text-center">
-            <p className="text-[10px] text-muted-foreground">{t.calc_monthly}</p>
-            <p className="text-base font-bold text-emerald-600 mt-0.5">
+            <p className="text-[11px] text-muted-foreground">{t.calc_monthly}</p>
+            <p className="text-base font-bold text-emerald-700 mt-0.5">
               {formatRM(result.monthly)}
             </p>
           </CardContent>
         </Card>
         <Card className="border-0 bg-muted">
           <CardContent className="p-3 text-center">
-            <p className="text-[10px] text-muted-foreground">{t.calc_total_pay}</p>
+            <p className="text-[11px] text-muted-foreground">{t.calc_total_pay}</p>
             <p className="text-base font-bold mt-0.5">
               {formatRM(result.totalPayment)}
             </p>
@@ -34,8 +34,8 @@ function ResultCard({ result, isIslamic }: { result: CalcResult; isIslamic: bool
         </Card>
         <Card className="border-0 bg-muted">
           <CardContent className="p-3 text-center">
-            <p className="text-[10px] text-muted-foreground">{profitLabel}</p>
-            <p className="text-base font-bold text-orange-500 mt-0.5">
+            <p className="text-[11px] text-muted-foreground">{profitLabel}</p>
+            <p className="text-base font-bold text-orange-700 mt-0.5">
               {formatRM(result.totalInterest)}
             </p>
           </CardContent>
@@ -63,8 +63,8 @@ function ResultCard({ result, isIslamic }: { result: CalcResult; isIslamic: bool
                   <tr key={row.month} className="border-t border-border">
                     <td className="px-2 py-1.5 text-muted-foreground">{row.month}</td>
                     <td className="px-2 py-1.5 text-right">{formatRM(row.payment)}</td>
-                    <td className="px-2 py-1.5 text-right text-emerald-600">{formatRM(row.principal)}</td>
-                    <td className="px-2 py-1.5 text-right text-orange-500">{formatRM(row.interest)}</td>
+                    <td className="px-2 py-1.5 text-right text-emerald-700">{formatRM(row.principal)}</td>
+                    <td className="px-2 py-1.5 text-right text-orange-700">{formatRM(row.interest)}</td>
                     <td className="px-2 py-1.5 text-right font-medium">{formatRM(row.balance)}</td>
                   </tr>
                 ))}
@@ -170,7 +170,7 @@ function CalcForm({ islamicMode }: { islamicMode: boolean }) {
       </div>
 
       <Button
-        className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
+        className="w-full bg-emerald-700 text-white hover:bg-emerald-800 h-11"
         onClick={handleCalc}
       >
         {ic(t.calc_btn)}

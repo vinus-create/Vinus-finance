@@ -19,7 +19,7 @@ interface Props {
 }
 
 export default function EditProfileCard({ initialName, initialPhone, initialTelegramId, initialDob, email }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const router = useRouter()
 
   // Profile fields
@@ -74,7 +74,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
   }
 
   async function handleDisconnect() {
-    if (!confirm('解除 Telegram 绑定？')) return
+    if (!confirm(L('解除 Telegram 绑定？'))) return
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
@@ -94,7 +94,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
       setTgWaiting(false)
       router.refresh()
     } else {
-      setTgError('还没绑定成功，请先在 Telegram 点击 START')
+      setTgError(L('还没绑定成功，请先在 Telegram 点击 START'))
     }
   }
 
@@ -128,14 +128,14 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
         <Separator />
 
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground"><Icon e="🎂" /> 出生日期</p>
-          <Input type="date" value={dob} onChange={e => setDob(e.target.value)} className="h-9 text-sm" />
-          <p className="text-[10px] text-muted-foreground">用于存钱目标「届时年龄」计算</p>
+          <p className="text-xs text-muted-foreground"><Icon e="🎂" />{' '}{L('出生日期')}</p>
+          <Input type="date" aria-label={L('出生日期')} value={dob} onChange={e => setDob(e.target.value)} className="h-9 text-sm" />
+          <p className="text-[11px] text-muted-foreground">{L('用于存钱目标「届时年龄」计算')}</p>
         </div>
 
-        {profileError && <p className="text-xs text-red-500">{profileError}</p>}
+        {profileError && <p className="text-xs text-red-600">{profileError}</p>}
 
-        <Button className="w-full h-9 bg-emerald-500 text-white hover:bg-emerald-600 text-sm"
+        <Button className="w-full h-9 bg-emerald-700 text-white hover:bg-emerald-800 text-sm"
           onClick={handleSave} disabled={saving}>
           {ic(saved ? t.settings_profile_saved : saving ? '…' : t.settings_save_profile)}
         </Button>
@@ -145,10 +145,10 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
         {/* ── Telegram Connect Section ── */}
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Telegram 机器人</p>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{L('Telegram 机器人')}</p>
             {tgLinked && (
-              <span className="text-[10px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 px-1.5 py-0.5 rounded-full font-medium">
-                <Icon e="✅" /> 已连接
+              <span className="text-[11px] bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 px-1.5 py-0.5 rounded-full font-medium">
+                <Icon e="✅" />{' '}{L('已连接')}
               </span>
             )}
           </div>
@@ -158,23 +158,23 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
               <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800">
                 <IconTile e="🤖" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">已绑定 @VinusFinance_Bot</p>
-                  <p className="text-[10px] text-muted-foreground">发收据、文字或语音就能记账；每天早上 8 点提醒到期账单</p>
+                  <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">{L('已绑定 @VinusFinance_Bot')}</p>
+                  <p className="text-[11px] text-muted-foreground">{L('发收据、文字或语音就能记账；每天早上 8 点提醒到期账单')}</p>
                 </div>
               </div>
               <button onClick={handleDisconnect}
-                className="text-xs text-red-500 hover:text-red-700 transition-colors w-full text-center py-1">
-                解除绑定
+                className="text-xs text-red-600 hover:text-red-700 transition-colors w-full text-center py-1">
+                {L('解除绑定')}
               </button>
             </div>
           ) : (
             <div className="space-y-2">
               <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 space-y-1">
-                <p className="text-xs font-medium text-blue-700 dark:text-blue-400">绑定后可以：</p>
-                <p className="text-[10px] text-muted-foreground"><Icon e="📝" /> 发文字 → 自动记账（rm15 nasi lemak）</p>
-                <p className="text-[10px] text-muted-foreground"><Icon e="📸" /> 发收据照片 → AI 识别记账</p>
-                <p className="text-[10px] text-muted-foreground"><Icon e="🎤" /> 发语音 → 语音记账</p>
-                <p className="text-[10px] text-muted-foreground">/report → 查看本周消费报告</p>
+                <p className="text-xs font-medium text-blue-700 dark:text-blue-400">{L('绑定后可以：')}</p>
+                <p className="text-[11px] text-muted-foreground"><Icon e="📝" />{' '}{L('发文字 → 自动记账（rm15 nasi lemak）')}</p>
+                <p className="text-[11px] text-muted-foreground"><Icon e="📸" />{' '}{L('发收据照片 → AI 识别记账')}</p>
+                <p className="text-[11px] text-muted-foreground"><Icon e="🎤" />{' '}{L('发语音 → 语音记账')}</p>
+                <p className="text-[11px] text-muted-foreground">{L('/report → 查看本周消费报告')}</p>
               </div>
 
               {tgWaiting ? (
@@ -182,33 +182,33 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
                   <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
                     <span className="text-base animate-bounce"><Icon e="⏳" /></span>
                     <p className="text-xs text-amber-700 dark:text-amber-400">
-                      请在 Telegram 中点击 <strong>START</strong>，然后回来刷新状态
+                      {L('请在 Telegram 中点击')}{' '}<strong>START</strong>{L('，然后回来刷新状态')}
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <Button variant="outline" size="sm" className="text-xs h-8"
                       onClick={() => window.open('https://t.me/VinusFinance_Bot', '_blank')}>
-                      重新打开 Telegram
+                      {L('重新打开 Telegram')}
                     </Button>
-                    <Button size="sm" className="text-xs h-8 bg-emerald-500 text-white hover:bg-emerald-600"
+                    <Button size="sm" className="text-xs h-8 bg-emerald-700 text-white hover:bg-emerald-800"
                       onClick={checkConnection}>
-                      ✓ 检查是否绑定
+                      {L('✓ 检查是否绑定')}
                     </Button>
                   </div>
                 </div>
               ) : (
                 <Button
-                  className="w-full h-10 bg-blue-500 hover:bg-blue-600 text-white font-medium"
+                  className="w-full h-10 bg-blue-600 hover:bg-blue-600 text-white font-medium"
                   onClick={handleConnectTelegram}
                   disabled={tgLoading}
                 >
                   {ic(tgLoading
-                    ? '⏳ 生成链接中...'
-                    : '🔗 一键绑定 Telegram')}
+                    ? L('⏳ 生成链接中...')
+                    : L('🔗 一键绑定 Telegram'))}
                 </Button>
               )}
 
-              {tgError && <p className="text-xs text-red-500">{tgError}</p>}
+              {tgError && <p className="text-xs text-red-600">{tgError}</p>}
             </div>
           )}
         </div>

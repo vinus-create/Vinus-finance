@@ -15,7 +15,7 @@ interface Props {
 }
 
 export default function BudgetRow({ icon, label, budgetAmount, spentAmount, onEdit, onDelete }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const pct = budgetAmount > 0 ? Math.min((spentAmount / budgetAmount) * 100, 100) : 0
   const over = spentAmount > budgetAmount
   const warn = pct >= 80 && !over
@@ -29,19 +29,19 @@ export default function BudgetRow({ icon, label, budgetAmount, spentAmount, onEd
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <div className="text-right">
-            <p className={cn('text-sm font-semibold', over ? 'text-red-500' : warn ? 'text-orange-500' : '')}>
+            <p className={cn('text-sm font-semibold', over ? 'text-red-600' : warn ? 'text-orange-700' : '')}>
               RM {spentAmount.toFixed(2)}
             </p>
             <p className="text-xs text-muted-foreground">/ RM {budgetAmount.toFixed(2)}</p>
           </div>
           {onEdit && (
-            <button onClick={onEdit} className="p-1.5 rounded-lg bg-muted hover:bg-muted/70 transition-colors" aria-label="编辑">
+            <button onClick={onEdit} className="p-1.5 rounded-lg bg-muted hover:bg-muted/70 transition-colors" aria-label={L('编辑')}>
               <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
             </button>
           )}
           {onDelete && (
-            <button onClick={onDelete} className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-950/30 transition-colors" aria-label="删除">
-              <Trash2 className="w-3.5 h-3.5 text-red-500" />
+            <button onClick={onDelete} className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-950/30 transition-colors" aria-label={L('删除')}>
+              <Trash2 className="w-3.5 h-3.5 text-red-600" />
             </button>
           )}
         </div>
@@ -55,7 +55,7 @@ export default function BudgetRow({ icon, label, budgetAmount, spentAmount, onEd
           style={{ width: `${pct}%` }}
         />
       </div>
-      <p className={cn('text-xs', over ? 'text-red-500' : 'text-muted-foreground')}>
+      <p className={cn('text-xs', over ? 'text-red-600' : 'text-muted-foreground')}>
         {ic(over
           ? `${t.budget_over_by} ${(spentAmount - budgetAmount).toFixed(2)}`
           : `${Math.round(pct)}${t.budget_pct_used}`)}
