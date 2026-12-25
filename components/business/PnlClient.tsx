@@ -5,26 +5,36 @@ import Link from 'next/link'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import EmptyState from '@/components/ui/EmptyState'
+import { ic } from '@/components/ui/icon'
 import { COST_LINES, type CostLine, type Pnl } from '@/lib/utils/pnl'
 import { useLang } from '@/lib/i18n/LanguageProvider'
-import { DATE_LOCALE, monthName } from '@/lib/i18n'
+import { DATE_LOCALE, dayMonth, monthName } from '@/lib/i18n'
 import type { Say } from '@/lib/i18n/say'
+import { perShop, type Payout, type ShopMonth } from '@/lib/utils/shops'
 
-interface Props { year: number; thisYear: number; total: Pnl; months: Pnl[]; last: string | null }
+type Sent = ShopMonth & { found: number; lost: Payout[]; waiting: boolean }
+interface Props { year: number; thisYear: number; total: Pnl; months: Pnl[]; last: string | null; shops: Array<Sent | null> }
 
 const costNames = (L: Say): Record<CostLine, string> => ({
-  ads: L('广告'), fees: L('平台费'), shipping: L('运费'), staff: L('员工'), premises: L('租金、水电、电话'), professional: L('会计、SSM'), software: L('软件订阅'), other: L('其他'),
+  fees: L('平台费'), ads: L('广告'), shipping: L('运费'), adjust: L('平台补贴、调整'), staff: L('员工'), premises: L('租金、水电、电话'), professional: L('会计、SSM'), software: L('软件订阅'), other: L('其他'),
 })
 const rm = (n: number) => `${n < 0 ? '−' : ''}RM ${Math.abs(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const whole = (n: number) => rm(Math.round(n)).replace('.00', '')
+const share = (s: { sold: number; kept: number }) => s.sold > 0 ? Math.max(0, Math.min(100, Math.round(s.kept / s.sold * 100))) : 0
 const pct = (part: number, whole: number) => whole > 0 ? `${(part / whole * 100).toFixed(1)}%` : '—'
 const BAR = 56   // px above and below the zero line
 
-export default function PnlClient({ year, thisYear, total, months, last }: Props) {
+export default function PnlClient({ year, thisYear, total, months, last, shops }: Props) {
   const { lang, L } = useLang()
   const [month, setMonth] = useState<number | null>(null)
   const p = month === null ? total : months[month]
   const top = Math.max(1, ...months.map(m => Math.abs(m.net)))
   const anyLoss = months.some(m => m.net < 0)
+  const sent = shops.filter(s => s !== null)
+  const waiting = shops.flatMap((s, i) => s?.waiting ? [i] : [])
+  const checked = sent.filter(s => !s.waiting)
+  const lost = checked.flatMap(s => s.lost), ticked = checked.reduce((n, s) => n + s.found, 0)
+  const platforms = perShop(month === null ? sent : [shops[month]])
 
   const nav = (
     <div className="flex items-center justify-center gap-4">
@@ -69,9 +79,9 @@ export default function PnlClient({ year, thisYear, total, months, last }: Props
               <button key={i} onClick={() => setMonth(month === i ? null : i)} disabled={m.rows === 0} aria-pressed={month === i}
                 aria-label={`${name(i)}: ${m.rows === 0 ? L('没有交易') : rm(m.net)}`} title={m.rows === 0 ? undefined : `${name(i)} ${rm(m.net)}`}
                 className={cn('flex flex-col items-stretch rounded-md pt-1 disabled:opacity-40', month === i && 'bg-muted')}>
-                <span className="flex items-end" style={{ height: BAR }}>{m.net > 0 && <span className="w-full rounded-t bg-emerald-500" style={{ height: h }} />}</span>
+                <span className="flex items-end" style={{ height: BAR }}>{m.net > 0 && <span className={cn('w-full rounded-t', m.estimated ? 'border-2 border-b-0 border-emerald-600 bg-emerald-50' : 'bg-emerald-600')} style={{ height: h }} />}</span>
                 <span className="h-px bg-border" />
-                {anyLoss && <span className="flex items-start" style={{ height: BAR }}>{m.net < 0 && <span className="w-full rounded-b bg-red-500" style={{ height: h }} />}</span>}
+                {anyLoss && <span className="flex items-start" style={{ height: BAR }}>{m.net < 0 && <span className={cn('w-full rounded-b', m.estimated ? 'border-2 border-t-0 border-red-600 bg-red-50' : 'bg-red-600')} style={{ height: h }} />}</span>}
                 <span className={cn('py-1.5 text-center text-[11px] tabular-nums', month === i ? 'font-semibold' : 'text-muted-foreground')}>{i + 1}</span>
               </button>
             )
@@ -80,9 +90,16 @@ export default function PnlClient({ year, thisYear, total, months, last }: Props
         {month !== null && <button onClick={() => setMonth(null)} className="mt-2 h-9 w-full rounded-lg bg-muted text-xs font-medium">{L('看全年')}</button>}
       </section>
 
+      {waiting.length > 0 && (
+        <Link href="/transactions?new=1&tab=pdf" className="block rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p>{L('{months}还没有公司户口的对账单（空心的柱子）。进货先用货品成本估；租金和其他费用还没算，真正会少一点。', { months: new Intl.ListFormat(DATE_LOCALE[lang]).format(waiting.map(name)) })}</p>
+          <p className="mt-1 font-semibold">{L('导入对账单 →')}</p>
+        </Link>
+      )}
+
       <section className="rounded-2xl border border-border bg-card px-4 py-2">
         {line(L('收入'), p.revenue)}
-        {line(L('进货'), -p.stock)}
+        {line(p.estimated && month !== null ? L('进货（估算）') : L('进货'), -p.stock)}
         <div className="flex items-baseline justify-between gap-3 border-t border-border py-2.5 font-semibold">
           <span className="text-sm">{L('毛利')}{' '}<span className="font-normal text-muted-foreground">{pct(p.gross, p.revenue)}</span></span>
           <span className="text-sm tabular-nums">{rm(p.gross)}</span>
@@ -100,9 +117,42 @@ export default function PnlClient({ year, thisYear, total, months, last }: Props
         </Link>
       )}
 
-      {(p.outside.tax !== 0 || p.outside.loan !== 0 || p.outside.invest !== 0) && (
+      {platforms.length > 0 && (
+        <section className="rounded-2xl border border-border bg-card p-4">
+          <h2 className="text-sm font-semibold">{L('平台扣完，剩多少')}</h2>
+          <ul className="mt-3 space-y-3">
+            {platforms.map(s => (
+              <li key={s.name}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span>{s.name}</span>
+                  <span className="tabular-nums"><span className="font-semibold">{whole(s.kept)}</span>{' '}<span className="text-xs text-muted-foreground">/ {whole(s.sold)}</span></span>
+                </div>
+                <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={L('卖 RM 100，剩 RM {x}', { x: share(s) })}>
+                  <div className="h-full rounded-full bg-emerald-600" style={{ width: `${share(s)}%` }} />
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{L('卖 RM 100，剩 RM {x}', { x: share(s) })}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {checked.length > 0 && (lost.length === 0
+        ? <p className="rounded-2xl border border-border bg-card p-4 text-sm">{ic(L('✅ 平台汇出的 {n} 笔钱，户口都收到了', { n: ticked }))}</p>
+        : (
+          <details className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            <summary className="cursor-pointer font-medium">{L('平台说汇了，户口里找不到：{n} 笔，{x}', { n: lost.length, x: rm(lost.reduce((s, x) => s + x[2], 0)) })}</summary>
+            <ul className="mt-2 space-y-1 text-xs tabular-nums">
+              {lost.map(([day, shop, amount], i) => <li key={i} className="flex justify-between gap-3"><span>{dayMonth(lang, day)} · {shop}</span><span>{rm(amount)}</span></li>)}
+            </ul>
+            <p className="mt-2 text-xs">{L('多数是那几天的对账单还没导入，或者钱进了别的户口。另外 {n} 笔都对上了。', { n: ticked })}</p>
+          </details>
+        ))}
+
+      {(p.outside.tax !== 0 || p.outside.loan !== 0 || p.outside.invest !== 0 || p.outside.borrowed !== 0) && (
         <section className="rounded-2xl border border-border bg-card px-4 py-2">
-          <p className="pt-2 text-xs text-muted-foreground">{L('付了，但不算成本')}</p>
+          <p className="pt-2 text-xs text-muted-foreground">{L('不算赚，也不算成本')}</p>
+          {p.outside.borrowed !== 0 && line(L('平台借给你的钱'), p.outside.borrowed)}
           {p.outside.tax !== 0 && line(L('所得税'), -p.outside.tax)}
           {p.outside.loan !== 0 && line(L('还贷款'), -p.outside.loan)}
           {p.outside.invest !== 0 && line(L('投资、储蓄'), -p.outside.invest)}
@@ -114,7 +164,10 @@ export default function PnlClient({ year, thisYear, total, months, last }: Props
         <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
           <li>{L('只算「商业」的交易，按钱进出户口的那一天算。')}</li>
           <li>{L('进货在付款时就算成本，还没卖出的货也算在内，所以看全年比看单月准。')}</li>
-          <li>{L('Shopee、TikTok、Lazada 打进来的钱，平台通常已先扣掉佣金和运费，所以这里的平台费会偏低。')}</li>
+          {sent.length > 0 ? <>
+            <li>{L('平台的收入和扣费来自 HQ 的每月结算（每月 5 日更新），按平台放款的月份算，外币用当月平均汇率。广告包括联盟佣金。')}</li>
+            <li>{L('平台汇进银行的钱不再算一次收入。里面夹着的平台贷款也不算。')}</li>
+          </> : <li>{L('Shopee、TikTok、Lazada 打进来的钱，平台通常已先扣掉佣金和运费，所以这里的平台费会偏低。')}</li>}
           <li>{L('还贷款里的利息其实是成本，这里没有拆开。报税请以会计的账为准。')}</li>
         </ul>
       </details>
@@ -122,7 +175,9 @@ export default function PnlClient({ year, thisYear, total, months, last }: Props
       <a href={`/api/export?ledger=business&year=${year}`} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-medium">
         <Download className="size-4" />{' '}{L('下载 {year} 年给会计（CSV）', { year })}
       </a>
-      {last && <p className="text-center text-[11px] text-muted-foreground">{L('资料到 {last}', { last })}</p>}
+      {last && <p className="text-center text-[11px] text-muted-foreground">
+        {sent.length ? L('银行资料到 {last}，平台结算到 {month}', { last: dayMonth(lang, last), month: name(shops.findLastIndex(s => s !== null)) }) : L('资料到 {last}', { last })}
+      </p>}
     </div>
   )
 }

@@ -1,20 +1,25 @@
 import { isMoneyBack, type FlowRow } from './money'
+import { isPlatformMoney, type ShopPart } from './shops'
 
 // Profit and loss of the business book, on a cash basis: money counts on the day it moves.
 // Tax, loan instalments and investments are not costs of running the shop, so they stand apart.
+// Where HQ sent the shops' settlement, sales and platform costs come from there and the platforms' transfers to the
+// bank are left out: they arrive after the fees, mixed with seller loans, and sometimes in the next month.
 
-export interface PnlRow extends FlowRow { expense_category?: string | null; transaction_date: string }
-export const COST_LINES = ['ads', 'fees', 'shipping', 'staff', 'premises', 'professional', 'software', 'other'] as const
+export interface PnlRow extends FlowRow { id?: string; description?: string | null; merchant_name?: string | null; expense_category?: string | null; transaction_date: string }
+export const COST_LINES = ['fees', 'ads', 'shipping', 'adjust', 'staff', 'premises', 'professional', 'software', 'other'] as const
 export type CostLine = typeof COST_LINES[number]
 export interface Pnl {
   revenue: number; stock: number; gross: number; costs: Record<CostLine, number>; net: number
-  outside: { tax: number; loan: number; invest: number }
+  outside: { tax: number; loan: number; invest: number; borrowed: number }
   /** rows still in "other": the more of these, the less the lines above mean */
   unsorted: number
   rows: number
+  /** no bank statement for this month yet: goods at cost instead of purchases, other bank costs missing */
+  estimated: boolean
 }
 
-const LINE: Record<string, CostLine | 'stock' | keyof Pnl['outside']> = {
+const LINE: Record<string, CostLine | 'stock' | 'tax' | 'loan' | 'invest'> = {
   stock_purchase: 'stock', advertising: 'ads', platform_fee: 'fees', shipping: 'shipping',
   staff_salary: 'staff', epf_kwsp: 'staff', socso_perkeso: 'staff',
   rent_mortgage: 'premises', electricity_tnb: 'premises', water_syabas: 'premises', internet_telco: 'premises',
@@ -26,9 +31,9 @@ const NOT_EARNED = new Set(['tax_refund', 'epf_withdrawal', 'gift', 'prize', 'go
 
 const cents = (n: number) => Math.round(n * 100) / 100
 
-export function profitAndLoss(rows: PnlRow[]): Pnl {
+export function profitAndLoss(rows: PnlRow[], shops?: ShopPart): Pnl {
   const costs = Object.fromEntries(COST_LINES.map(l => [l, 0])) as Record<CostLine, number>
-  const outside = { tax: 0, loan: 0, invest: 0 }
+  const outside = { tax: 0, loan: 0, invest: 0, borrowed: 0 }
   let revenue = 0, stock = 0, unsorted = 0, counted = 0
   for (const r of rows) {
     if (r.type === 'transfer' || (r.currency ?? 'MYR') !== 'MYR') continue
@@ -38,6 +43,7 @@ export function profitAndLoss(rows: PnlRow[]): Pnl {
       if (r.income_category === 'refund') stock -= amount              // a supplier paid back
       else if (isMoneyBack(r)) costs.other -= amount
       else if (r.income_category === 'tax_refund') outside.tax -= amount
+      else if (shops && isPlatformMoney(r, shops)) continue
       else if (!NOT_EARNED.has(r.income_category ?? '')) revenue += amount
       if (!r.income_category || r.income_category === 'other_income') unsorted++
       continue
@@ -48,11 +54,34 @@ export function profitAndLoss(rows: PnlRow[]): Pnl {
     else costs[line] += amount
     if (!r.expense_category || r.expense_category === 'other_expense') unsorted++
   }
-  for (const l of COST_LINES) costs[l] = cents(costs[l])
-  const gross = cents(revenue - stock)
-  return {
-    revenue: cents(revenue), stock: cents(stock), gross, costs, unsorted, rows: counted,
-    net: cents(gross - COST_LINES.reduce((s, l) => s + costs[l], 0)),
-    outside: { tax: cents(outside.tax), loan: cents(outside.loan), invest: cents(outside.invest) },
+  for (const s of shops?.month.shops ?? []) {
+    revenue += s.sales * s.rate
+    costs.fees -= s.fees * s.rate
+    costs.ads -= s.ads * s.rate
+    costs.shipping -= s.shipping * s.rate
+    costs.adjust -= s.other * s.rate
+    const loan = (s.loan ?? 0) * s.rate
+    if (loan > 0) outside.borrowed += loan
+    else outside.loan -= loan
+    counted++
   }
+  if (shops?.waiting) stock = shops.month.goods ?? stock
+  return finish({ revenue, stock, costs, outside, unsorted, rows: counted, estimated: !!shops?.waiting })
+}
+
+function finish(p: Omit<Pnl, 'gross' | 'net'>): Pnl {
+  const costs = Object.fromEntries(COST_LINES.map(l => [l, cents(p.costs[l])])) as Record<CostLine, number>
+  const outside = { tax: cents(p.outside.tax), loan: cents(p.outside.loan), invest: cents(p.outside.invest), borrowed: cents(p.outside.borrowed) }
+  const revenue = cents(p.revenue), stock = cents(p.stock), gross = cents(revenue - stock)
+  return { ...p, revenue, stock, gross, costs, outside, net: cents(gross - COST_LINES.reduce((s, l) => s + costs[l], 0)) }
+}
+
+/** Several months as one. */
+export function addUp(months: Pnl[]): Pnl {
+  const sum = (f: (p: Pnl) => number) => months.reduce((s, p) => s + f(p), 0)
+  return finish({
+    revenue: sum(p => p.revenue), stock: sum(p => p.stock), unsorted: sum(p => p.unsorted), rows: sum(p => p.rows), estimated: months.some(p => p.estimated),
+    costs: Object.fromEntries(COST_LINES.map(l => [l, sum(p => p.costs[l])])) as Record<CostLine, number>,
+    outside: { tax: sum(p => p.outside.tax), loan: sum(p => p.outside.loan), invest: sum(p => p.outside.invest), borrowed: sum(p => p.outside.borrowed) },
+  })
 }

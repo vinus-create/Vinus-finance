@@ -5,9 +5,22 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.117'
+export const APP_VERSION = '1.118'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.118',
+    date: '2026-12-25',
+    title: '🏪 生意损益不用等对账单了',
+    changes: [
+      '🔗 每月 5 日自动从 HQ 拿平台结算：卖了多少、平台费、运费、广告，全部分开；还没有对账单的月份也看得到（空心柱子是估算）',
+      '💸 平台借给你的钱不再当成收入，另外列出来',
+      '✅ 平台每一笔汇款自动跟银行户口核对：哪一笔没到、哪几天的对账单漏了，一看就知道',
+      '📊 新的图：每个平台卖 RM 100，扣完剩多少',
+      '🔮 90 天预测也不再把平台贷款当成平常收入',
+      '🔔 HQ 的结算没有准时送来时，Telegram 会通知你',
+    ],
+  },
   {
     version: '1.117',
     date: '2026-12-25',

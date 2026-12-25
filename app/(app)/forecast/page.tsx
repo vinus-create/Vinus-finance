@@ -10,6 +10,8 @@ import { cashOnHand } from '@/lib/utils/cash'
 import { upcomingDues, type ReminderLite } from '@/lib/utils/outlook'
 import { forecast, usualMonth, type MonthRow } from '@/lib/utils/forecast'
 import { STALE_DAYS } from '@/lib/notifications/daily'
+import { getShopMonths } from '@/lib/admin/config'
+import { loanMoney } from '@/lib/utils/shops'
 
 const DAYS = 90
 
@@ -20,7 +22,8 @@ export default async function ForecastPage() {
   const supabase = await createClient()
   const today = todayMY(), until = todayMY(DAYS)
 
-  const [rows, accountsRes, remindersRes] = await Promise.all([
+  const [sent, rows, accountsRes, remindersRes] = await Promise.all([
+    getShopMonths(user.id),
     selectAll<MonthRow & { ledger: string | null; account_name: string }>((from, to) => supabase
       .from('transactions')
       .select('type, amount, currency, ledger, account_name, transaction_date, expense_category, income_category')
@@ -32,6 +35,9 @@ export default async function ForecastPage() {
   if (accountsRes.error ?? remindersRes.error) throw new Error((accountsRes.error ?? remindersRes.error)!.message)
 
   const hand = cashOnHand((accountsRes.data ?? []).map(a => ({ ...a, balance: Number(a.balance) })), rows, todayMY(-STALE_DAYS))
+  // A platform loan reaches the bank together with the sales money. It is not what a usual month brings.
+  const loans = Object.entries(sent).filter(([m, v]) => loanMoney(v) > 0 && rows.some(r => r.transaction_date.startsWith(m)))
+    .map(([m, v]) => ({ type: 'income', amount: -loanMoney(v), currency: 'MYR', income_category: null, expense_category: null, ledger: 'business', account_name: '', transaction_date: `${m}-01` }))
   const dues = upcomingDues((remindersRes.data ?? []) as ReminderLite[], hand.cards, until)
   const view = (cash: number, mine: typeof rows) => {
     const usual = usualMonth(mine, today)
@@ -43,7 +49,7 @@ export default async function ForecastPage() {
       <PageHeader title={L('未来 90 天')} showBack />
       <ForecastClient days={DAYS} oldest={hand.stale.length ? hand.oldest : null}
         personal={view(hand.personal, rows.filter(r => r.ledger !== 'business'))}
-        all={rows.some(r => r.ledger === 'business') ? view(hand.personal + hand.business, rows) : null} />
+        all={rows.some(r => r.ledger === 'business') ? view(hand.personal + hand.business, [...rows, ...loans]) : null} />
     </div>
   )
 }

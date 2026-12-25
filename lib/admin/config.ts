@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { DEFAULT_MODEL } from '@/lib/constants/ai-models'
+import type { ShopMonths } from '@/lib/utils/shops'
 
 // In-memory cache with 60s TTL (per serverless instance)
 const cache = new Map<string, { value: string; expiresAt: number }>()
@@ -27,6 +28,9 @@ export async function getAppConfig(key: string): Promise<string> {
     return DEFAULTS[key] ?? ''
   }
 }
+
+/** The shops' settlements HQ sent for this user, or {} for everybody else. Pass the id of the signed-in user, nothing from the request. */
+export const getShopMonths = async (userId: string): Promise<ShopMonths> => JSON.parse(await getAppConfig(`shop_months:${userId}`) || '{}')
 
 export async function setAppConfig(key: string, value: string): Promise<void> {
   const supabase = createAdminClient()

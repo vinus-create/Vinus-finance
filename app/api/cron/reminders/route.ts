@@ -10,7 +10,7 @@ import { sendReminderEmail } from '@/lib/notifications/email'
 import { tg, type TgButton } from '@/lib/notifications/telegram'
 import { duesToMention, staleAccounts, dailyMessage, dailyText, paidButton, msgLang, STALE_DAYS } from '@/lib/notifications/daily'
 import { todayMY } from '@/lib/utils/date'
-import { getAppConfig } from '@/lib/admin/config'
+import { getAppConfig, getShopMonths } from '@/lib/admin/config'
 import { alertOwner } from '@/lib/notifications/alert'
 
 export const runtime = 'nodejs'
@@ -97,9 +97,12 @@ export async function GET(req: NextRequest) {
   // The backup runs on the PC at home (scripts/backup.mjs). This is the side that notices when it stops.
   const backupAge = Math.floor((Date.now() - Date.parse(await getAppConfig('backup_last_ok') || '2026-12-25')) / 86_400_000)
   if (!dry && (backupAge === 3 || (backupAge > 3 && backupAge % 7 === 0))) await alertOwner('Backup', `last good copy is ${backupAge} days old; is the PC on? See vinus-finance-backups/auto/last-run.txt`)
+  // HQ sends last month's shop settlement on the 5th (shopee-ai-chat/finance_push.py). Only the owner has shops there.
+  const settled = Object.keys(await getShopMonths(await getAppConfig('alert_user_id'))).sort(), lastMonth = todayMY(-Number(today.slice(8))).slice(0, 7)
+  if (!dry && today.endsWith('-08') && settled.length && !settled.includes(lastMonth)) await alertOwner('HQ settlement', `${lastMonth} did not arrive; last lines of shopee-ai-chat/finance.log say why`)
   if (errors.length) await alertOwner('08:00 reminders', errors.join('; '))
 
   return NextResponse.json(dry
-    ? { dry: true, today, plan, backupAge }
+    ? { dry: true, today, plan, backupAge, settled: settled.at(-1) }
     : { success: errors.length === 0, telegram, pushed, emailed, errors: errors.length ? errors : undefined, checkedAt: new Date().toISOString() })
 }

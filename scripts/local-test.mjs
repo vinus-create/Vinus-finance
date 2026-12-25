@@ -57,7 +57,19 @@ await put('stock_holdings', [
 await put('savings_goals', [{ name: '旅行', emoji: '✈️', color: '#10b981', target_amount: 5000, current_amount: 1800 }])
 await put('budgets', [{ period_year: Number(day(-93).slice(0, 4)), period_month: Number(day(-93).slice(5, 7)), expense_category: 'restaurant', budget_amount: 500 }])
 
-if (process.argv.includes('--empty')) await db.exec('TRUNCATE auth.users CASCADE')   // a new project, for the restore test
+// what HQ sends once a month (shopee-ai-chat/finance_push.py): two months without a statement yet, one payout that never arrived, one loan
+const sent = {}
+for (let m = 1; m < 12; m++) {
+  const d = day(-30 * m - 5)
+  sent[d.slice(0, 7)] ??= { at: d, goods: 5200, payouts: [], shops: [
+    { name: 'Shopee', currency: 'MYR', rate: 1, sales: 12000 - m * 150, fees: -3100, shipping: -150, ads: -900, other: 120, ...(m === 5 && { loan: 2000 }) },
+    { name: 'Shopee SG', currency: 'SGD', rate: 3.2, sales: 900, fees: -120, shipping: -190, ads: -40, other: 100 },
+    { name: 'TikTok', currency: 'MYR', rate: 1, sales: 2900, fees: -800, shipping: -160, ads: -420, other: 10 }, { name: 'Lazada', currency: 'MYR', rate: 1, sales: 1100, fees: -310, shipping: -35, ads: -100, other: 0 }] }
+  sent[d.slice(0, 7)].payouts.push([d, 'Shopee', 9000 + m * 300], ...(m === 4 ? [[d, 'Lazada', 412.09]] : []))
+}
+await db.exec(`INSERT INTO app_config (key, value) VALUES (${q('shop_months:' + USER.id)}, ${q(JSON.stringify(sent))})`)
+
+if (process.argv.includes('--empty')) await db.exec('TRUNCATE auth.users CASCADE; DELETE FROM app_config')   // a new project, for the restore test
 
 // ── REST: query string → SQL ──
 const id = s => `"${s.replace(/"/g, '')}"`
