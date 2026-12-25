@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Search, ChevronLeft, ChevronRight, Eye, ShieldOff, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'

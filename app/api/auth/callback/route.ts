@@ -5,7 +5,9 @@ import { NextRequest, NextResponse } from 'next/server'
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/dashboard'
+  // only pages of this app: "//evil.com" or "@evil.com" must not become an address somewhere else
+  const wanted = new URL(searchParams.get('next') ?? '/dashboard', origin)
+  const next = wanted.origin === origin ? wanted : new URL('/dashboard', origin)
 
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=missing_code`)
@@ -37,5 +39,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/login?error=auth_failed`)
   }
 
-  return NextResponse.redirect(`${origin}${next}`)
+  return NextResponse.redirect(next)
 }

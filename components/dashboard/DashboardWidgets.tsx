@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
 import { todayMY } from '@/lib/utils/date'
 import { Icon } from '@/components/ui/icon'
 

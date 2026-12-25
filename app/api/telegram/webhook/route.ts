@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction } from '@/lib/ai/parser'
+import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction, type ParsedTransaction } from '@/lib/ai/parser'
 import { safeEqual, telegramWebhookSecret } from '@/lib/utils/webhook-auth'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { flow } from '@/lib/utils/money'
@@ -10,6 +10,9 @@ import { tg, tgDownload, md, type TgButton } from '@/lib/notifications/telegram'
 import { readPaidButton, dailyText, msgLang } from '@/lib/notifications/daily'
 import { advanceDate } from '@/lib/utils/outlook'
 import { storeReceipt, removeReceipts } from '@/lib/utils/receipt'
+import { stableId } from '@/lib/utils/dedup'
+import { alertOwner } from '@/lib/notifications/alert'
+import { aiAllowed } from '@/lib/ai/limit'
 
 // Allow function to run up to 60s (Vercel default = 10s, kills slow voice parsing)
 export const maxDuration = 60
@@ -17,6 +20,9 @@ export const maxDuration = 60
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN
 // Written to transactions.notes, so /undo only ever removes what this bot saved
 const SOURCE = 'Telegram'
+// The row id comes from the chat message: a message Telegram delivers twice is saved once,
+// and editing the message changes the row it made instead of adding another.
+const rowId = (chatId: number, msgId: number, n = 0) => stableId('telegram', chatId, msgId, n)
 
 // ─── Telegram API helpers ─────────────────────────────────────
 
@@ -44,7 +50,7 @@ function formatPreview(txn: any): string {
   const sign = txn.type === 'income' ? '+' : '-'
   const name = md(txn.merchant_name || txn.description || '') || 'Transaction'
   const cat = txn.expense_category || txn.income_category || ''
-  return `🔍 *Detected:*\n\n*${name}*\n${sign}RM ${Number(txn.amount).toFixed(2)}\n📅 ${txn.transaction_date}\n🏦 ${md(txn.account_name || 'Cash')}${cat ? `\n🏷️ ${md(cat)}` : ''}\n\n_Tap ✅ to save or ❌ to discard_`
+  return `🔍 *Detected:*\n\n*${name}*\n${sign}RM ${Number(txn.amount).toFixed(2)}\n📅 ${txn.transaction_date}${txn.date_unknown ? ' ⚠️ no date on it, I used today' : ''}\n🏦 ${md(txn.account_name || 'Cash')}${cat ? `\n🏷️ ${md(cat)}` : ''}\n\n_Tap ✅ to save or ❌ to discard_`
 }
 
 // ─── Main webhook handler ─────────────────────────────────────
@@ -92,7 +98,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
+      const photoMsg = cbMsg.reply_to_message as { message_id: number; photo?: Array<{ file_id: string }> } | undefined
+      const id = rowId(chatId, photoMsg?.message_id ?? msgId)
       const row: Record<string, unknown> = {
+        id,
         user_id: profile.id,
         type: decoded.type,
         amount: decoded.amount,
@@ -108,7 +117,7 @@ export async function POST(request: NextRequest) {
       if (decoded.type === 'expense') row.expense_category = decoded.category || 'other_expense'
       else if (decoded.type === 'income') row.income_category = decoded.category || 'other_income'
 
-      const { data: saved, error } = await supabase.from('transactions').insert(row).select('id').single()
+      const { error } = await supabase.from('transactions').upsert(row, { onConflict: 'id', ignoreDuplicates: true })
       if (error) {
         await editMsg(chatId, msgId, `❌ Save failed: ${md(error.message)}`)
       } else {
@@ -117,10 +126,10 @@ export async function POST(request: NextRequest) {
           `💸 *Saved!*\n\n*${md(decoded.name) || 'Transaction'}*\n${sign}RM ${decoded.amount.toFixed(2)}\n📅 ${decoded.date}\n🏦 Cash\n\n_/undo to delete (10 min)_`
         )
         // the preview is a reply to the photo: keep that photo in the receipts folder
-        const photos = (cbMsg.reply_to_message as { photo?: Array<{ file_id: string }> } | undefined)?.photo
+        const photos = photoMsg?.photo
         const photo = photos?.length ? await tgDownload(photos[photos.length - 1].file_id) : null
-        const problem = photo && await storeReceipt(supabase, profile.id, saved.id, photo)
-        if (problem) console.error('[TG receipt]', problem)
+        const problem = photo && await storeReceipt(supabase, profile.id, id, photo)
+        if (problem) await alertOwner('Telegram receipt photo', problem)
       }
       return NextResponse.json({ ok: true })
     }
@@ -155,12 +164,15 @@ export async function POST(request: NextRequest) {
 
   // ── Handle regular messages ──────────────────────────────────
   const message = (body.message ?? body.edited_message) as Record<string, unknown> | undefined
+  const edited = !body.message
   if (!message) return NextResponse.json({ ok: true })
 
   const chatId = (message.chat as Record<string, unknown>)?.id as number
   const fromId = (message.from as Record<string, unknown>)?.id as number
   const firstName = (message.from as Record<string, unknown>)?.first_name as string ?? 'there'
   const text = (message.text as string ?? '').trim()
+  // only a corrected text means something: not a new caption under a photo, not an old command
+  if (edited && (!text || text.startsWith('/'))) return NextResponse.json({ ok: true })
 
   // Look up user
   let profile: { id: string; full_name: string | null } | null = null
@@ -192,7 +204,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true })
       }
 
-      // Link the account
+      // Link the account. One Telegram, one user: the link proves both are this person, so the newest one wins
+      await must(supabase.from('profiles').update({ telegram_id: null }).eq('telegram_id', fromId).neq('id', tokenRow.user_id))
       const { error: linkErr } = await supabase.from('profiles').update({ telegram_id: fromId }).eq('id', tokenRow.user_id)
       if (linkErr) {
         await sendMsg(chatId, '❌ Could not link the account. Please try again from Settings.')
@@ -231,13 +244,14 @@ export async function POST(request: NextRequest) {
     // ── /undo ────────────────────────────────────────────────────
     if (text === '/undo') {
       const since = new Date(Date.now() - 10 * 60 * 1000).toISOString()
-      const { data: last } = await supabase.from('transactions').select('id, merchant_name, description, amount, type')
+      const { data: last } = await supabase.from('transactions').select('created_at')
         .eq('user_id', userId).eq('notes', SOURCE).gte('created_at', since).order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (last) {
-        const { data: gone } = await must(supabase.from('transactions').delete().eq('id', last.id).select('receipt_url'))
+        // several rows from one message were written together, so they share created_at
+        const { data: gone } = await must(supabase.from('transactions').delete().eq('user_id', userId).eq('notes', SOURCE).eq('created_at', last.created_at)
+          .select('receipt_url, merchant_name, description, amount'))
         await removeReceipts(supabase, gone)
-        const name = md((last.merchant_name as string | null) || (last.description as string | null) || '') || 'transaction'
-        await sendMsg(chatId, `✅ Deleted: *${name}* RM${Number(last.amount).toFixed(2)}`)
+        await sendMsg(chatId, `✅ Deleted:\n${(gone ?? []).map(g => `*${md(g.merchant_name || g.description || '') || 'transaction'}* RM${Number(g.amount).toFixed(2)}`).join('\n')}`)
       } else {
         await sendMsg(chatId, `❌ Nothing sent here in the last 10 minutes.`)
       }
@@ -259,16 +273,31 @@ export async function POST(request: NextRequest) {
         `🤖 *Vinus Finance Bot*\n\n*Log transactions:*\n• Text: \`rm15 nasi lemak\`\n• Text: \`rm4500 gaji\`\n• Photo: send receipt 📸\n• Voice: send voice note 🎤\n\n*Commands:*\n/undo — delete last (10 min)\n/report — 7-day summary\n/help — this message`
       )
 
+    } else if (!text.startsWith('/') && !(await aiAllowed(userId))) {
+      await sendMsg(chatId, '✋ Too many messages today. Please try again tomorrow.')
+
     // ── Text → parse + confirm ───────────────────────────────────
     } else if (text && !text.startsWith('/')) {
       const result = await parseTextTransaction(text)
-      if (!result.success || result.transactions.length === 0) {
+      const txns = result.transactions.filter(t => t.amount > 0)
+      if (!result.success || txns.length === 0) {
         await sendMsg(chatId, `❓ Couldn't parse. Try:\n\`rm15 nasi lemak\`\n\`rm4500 salary\``)
       } else {
-        const txn = result.transactions[0]
         // Text is usually accurate — auto-save directly
-        await saveTxn(supabase, userId, txn)
-        await sendMsg(chatId, formatSaved(txn))
+        const msgId = message.message_id as number
+        const rows = txns.map((t, n) => ({ id: rowId(chatId, msgId, n), ...toRow(userId, t) }))
+        let fresh = rows
+        if (edited) {
+          fresh = []
+          for (const { id, ...row } of rows) {
+            const { data } = await must(supabase.from('transactions').update(row).eq('id', id).eq('user_id', userId).select('id'))
+            if (!data?.length) fresh.push({ id, ...row })
+          }
+          // the corrected text may name fewer things than before
+          await must(supabase.from('transactions').delete().eq('user_id', userId).in('id', Array.from({ length: 10 }, (_, i) => rowId(chatId, msgId, rows.length + i))))
+        }
+        if (fresh.length) await must(supabase.from('transactions').upsert(fresh, { onConflict: 'id', ignoreDuplicates: true }))
+        await sendMsg(chatId, formatSaved(txns, edited))
       }
 
     // ── Photo → confirm before saving ───────────────────────────
@@ -285,14 +314,14 @@ export async function POST(request: NextRequest) {
           const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn), message.message_id as number)
           if (!sent) {
             // Fallback: save directly if button send failed
-            await saveTxn(supabase, userId, txn)
-            await sendMsg(chatId, formatSaved(txn))
+            await must(supabase.from('transactions').upsert({ id: rowId(chatId, message.message_id as number), ...toRow(userId, txn) }, { onConflict: 'id', ignoreDuplicates: true }))
+            await sendMsg(chatId, formatSaved([txn]))
           }
         } else {
           await sendMsg(chatId, `📸 Couldn't read receipt. Try a clearer photo.`)
         }
       } catch (err) {
-        console.error('[TG photo]', err)
+        await alertOwner('Telegram photo', err)
         await sendMsg(chatId, `📸 Photo processing failed. Please try again.`)
       }
 
@@ -309,14 +338,14 @@ export async function POST(request: NextRequest) {
           const sent = await sendConfirm(chatId, formatPreview(txn), toButton(txn))
           if (!sent) {
             // Fallback: save directly if button send failed
-            await saveTxn(supabase, userId, txn)
-            await sendMsg(chatId, formatSaved(txn))
+            await must(supabase.from('transactions').upsert({ id: rowId(chatId, message.message_id as number), ...toRow(userId, txn) }, { onConflict: 'id', ignoreDuplicates: true }))
+            await sendMsg(chatId, formatSaved([txn]))
           }
         } else {
           await sendMsg(chatId, `🎤 Couldn't understand. Try typing instead.`)
         }
       } catch (err) {
-        console.error('[TG voice]', err)
+        await alertOwner('Telegram voice', err)
         await sendMsg(chatId, `🎤 Voice processing failed. Please try typing instead.`)
       }
 
@@ -325,28 +354,22 @@ export async function POST(request: NextRequest) {
     }
 
   } catch (err) {
-    console.error('[TG main]', err)
+    await alertOwner('Telegram bot', err)
     await sendMsg(chatId, '⚠️ Something went wrong. Please try again.')
   }
 
   return NextResponse.json({ ok: true })
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function saveTxn(supabase: any, userId: string, txn: any) {
-  const { error } = await supabase.from('transactions').insert({
-    user_id: userId, type: txn.type, amount: txn.amount, currency: txn.currency,
-    expense_category: txn.expense_category, income_category: txn.income_category,
-    description: txn.description || null, merchant_name: txn.merchant_name || null,
-    transaction_date: txn.transaction_date, account_name: txn.account_name || 'Cash',
-    ledger: txn.ledger || 'personal', is_tax_deductible: txn.is_tax_deductible, notes: SOURCE,
-  })
-  if (error) throw new Error(error.message)   // the caller answers "something went wrong" instead of "Saved"
-}
+const toRow = (userId: string, t: ParsedTransaction) => ({
+  user_id: userId, type: t.type, amount: t.amount, currency: t.currency,
+  expense_category: t.expense_category, income_category: t.income_category,
+  description: t.description || null, merchant_name: t.merchant_name || null,
+  transaction_date: t.transaction_date, account_name: t.account_name || 'Cash',
+  ledger: t.ledger || 'personal', is_tax_deductible: t.is_tax_deductible, notes: SOURCE,
+})
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function formatSaved(txn: any): string {
-  const sign = txn.type === 'income' ? '+' : '-'
-  const name = md(txn.merchant_name || txn.description || '') || 'Transaction'
-  return `💸 *Saved!*\n\n*${name}*\n${sign}RM ${Number(txn.amount).toFixed(2)}\n📅 ${txn.transaction_date}\n🏦 ${md(txn.account_name || 'Cash')}\n\n_/undo to delete (10 min)_`
+function formatSaved(txns: ParsedTransaction[], edited = false): string {
+  const blocks = txns.map(t => `*${md(t.merchant_name || t.description || '') || 'Transaction'}*\n${t.type === 'income' ? '+' : '-'}RM ${t.amount.toFixed(2)}\n📅 ${t.transaction_date}\n🏦 ${md(t.account_name || 'Cash')}`)
+  return `💸 *${edited ? 'Updated' : 'Saved'}!*\n\n${blocks.join('\n\n')}\n\n_/undo to delete (10 min)_`
 }

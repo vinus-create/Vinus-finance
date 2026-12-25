@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import {
@@ -7,6 +8,7 @@ import {
   parseBankStatementImage,
   parseVoiceAudioTransaction,
   parseInvestmentStatement,
+  cleanTrades,
   type ParsedTransaction,
 } from '@/lib/ai/parser'
 import { computeDedupHash, sha256Hex } from '@/lib/utils/dedup'
@@ -17,6 +19,11 @@ import { applyCategoryRules } from '@/lib/utils/category-rules'
 import type { CandidateAccount } from '@/lib/types/ingest.types'
 import { reconcile, holdingFromTrades } from '@/lib/utils/money'
 import { must } from '@/lib/utils/must'
+import { alertOwner } from '@/lib/notifications/alert'
+import { aiAllowed } from '@/lib/ai/limit'
+import { getServerTranslations } from '@/lib/i18n/server'
+import { selectIn } from '@/lib/utils/select-all'
+import { MAX_UPLOAD, MAX_UPLOAD_MB } from '@/lib/utils/upload'
 
 // ─── POST /api/ingest ─────────────────────────────────────────
 // Accepts multipart/form-data with:
@@ -36,8 +43,6 @@ import { must } from '@/lib/utils/must'
 //   candidateAccount,    // unmatched statement account — offer auto-create
 // }
 // ─────────────────────────────────────────────────────────────
-
-const MAX_FILE_SIZE = 20 * 1024 * 1024 // 20 MB
 
 interface ClassifiedRows {
   fresh: ParsedTransaction[]
@@ -65,14 +70,14 @@ async function classifyDuplicates(
     t.amount, t.reference_number, t.description || null,
   ))
 
-  const { data: existing } = await supabase
+  const existing = await selectIn<{ dedup_hash: string | null }>(hashes, part => supabase
     .from('transactions')
     .select('dedup_hash')
     .eq('user_id', userId)
-    .in('dedup_hash', [...new Set(hashes)])
+    .in('dedup_hash', part))
 
   const dbCount = new Map<string, number>()
-  for (const r of existing ?? []) {
+  for (const r of existing) {
     if (r.dedup_hash) dbCount.set(r.dedup_hash, (dbCount.get(r.dedup_hash) ?? 0) + 1)
   }
 
@@ -105,6 +110,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
   }
 
+  if (!(await aiAllowed(user.id))) {
+    const { L } = await getServerTranslations()
+    return NextResponse.json({ success: false, error: L('今天读的单据太多了，请明天再试') }, { status: 429 })
+  }
+
   let formData: FormData
   try {
     formData = await request.formData()
@@ -133,8 +143,8 @@ export async function POST(request: NextRequest) {
   if (isFileType) {
     const file = formData.get('file') as File | null
     if (file && file.size > 0) {
-      if (file.size > MAX_FILE_SIZE) {
-        return NextResponse.json({ success: false, error: 'File too large (max 20 MB)' }, { status: 413 })
+      if (file.size > MAX_UPLOAD) {
+        return NextResponse.json({ success: false, error: `File too large (max ${MAX_UPLOAD_MB} MB)` }, { status: 413 })
       }
       fileBuffer = Buffer.from(await file.arrayBuffer())
       fileHash = sha256Hex(fileBuffer)
@@ -174,8 +184,8 @@ export async function POST(request: NextRequest) {
   else if (type === 'voice') {
     const file = formData.get('file') as File | null
     if (file && file.size > 0) {
-      if (file.size > MAX_FILE_SIZE) {
-        return NextResponse.json({ success: false, error: 'Audio too large (max 20 MB)' }, { status: 413 })
+      if (file.size > MAX_UPLOAD) {
+        return NextResponse.json({ success: false, error: `Audio too large (max ${MAX_UPLOAD_MB} MB)` }, { status: 413 })
       }
       const validAudioTypes = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav', 'audio/flac', 'audio/aac', 'audio/mpeg']
       const baseMime = file.type.split(';')[0].trim()
@@ -236,8 +246,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'File must be a PDF' }, { status: 400 })
     }
 
-    const invResult = await parseInvestmentStatement(fileBuffer.toString('base64'))
+    // Saving sends back the trades the user has just looked at; reading the file again could give others
+    const reviewed = shouldSave ? formData.get('trades') : null
+    const invResult = typeof reviewed === 'string'
+      ? { success: true, trades: cleanTrades(JSON.parse(reviewed)), statementInfo: null, error: undefined }
+      : await parseInvestmentStatement(fileBuffer.toString('base64'))
     if (!invResult.success) {
+      await alertOwner('Reading an investment statement', invResult.error)
       return NextResponse.json({ success: false, error: invResult.error }, { status: 500 })
     }
 
@@ -329,8 +344,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (!parseResult.success) {
+    await alertOwner(`Reading a ${type}`, parseResult.error)
     return NextResponse.json({ success: false, error: parseResult.error }, { status: 500 })
   }
+  for (const t of parseResult.transactions) t.id = randomUUID()   // the row's id from here to the database, see /api/ingest/save
 
   // ─── Account alias resolution (text/voice/receipt) ────────
   // "tng" / "现金" / "mbb" → the user's real account names
@@ -461,6 +478,8 @@ export async function POST(request: NextRequest) {
       duplicate_rows: duplicates.length + suspected.length,
     }).select('id').single()
     batchId = batch?.id ?? null
+    // How well the AI reads real statements: 0 = opening + rows = closing. Column from migration 005, without it this is a no-op error.
+    if (batchId && check) await supabase.from('import_batches').update({ reconcile_diff: check.diff }).eq('id', batchId)
   }
 
   // ─── Merchant memory, then Gemini, for what is still uncategorised ───

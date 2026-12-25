@@ -1,6 +1,6 @@
 // ─── Malaysian Income Tax Calculator (YA 2025 / YA 2026) ───────────────
-// Based on LHDN BE Form (employment income)
-// Updated 2026-06-12 per Belanjawan 2025 / LHDN YA2025 relief list.
+// Based on LHDN BE Form (employment income). Caps and shared limits checked on 2026-12-25 against
+// form TP1 (1/2026): https://www.hasil.gov.my/wp-content/uploads/bi-tp1-form-2026-1.pdf
 
 export interface TaxBracket {
   from: number
@@ -46,6 +46,7 @@ export interface ReliefMeta {
   cap: number | null   // null = unlimited (e.g. zakat)
   description: string
   autoFromTxn: boolean // can be auto-populated from transactions
+  since?: number       // first year of assessment, when the relief is newer than this app
 }
 
 export const RELIEF_META: ReliefMeta[] = [
@@ -60,6 +61,8 @@ export const RELIEF_META: ReliefMeta[] = [
   // Medical
   { category: 'medical_expenses',      label: 'Perubatan Ibu Bapa / Datuk Nenek', cap: 8_000,  description: 'Kos perubatan ibu bapa & datuk nenek (YA2025 diperluas)', autoFromTxn: false },
   { category: 'serious_illness',       label: 'Penyakit Serius / OKU Diri',     cap: 10_000, description: 'Kos rawatan penyakit serius / OKU diri/pasangan/anak', autoFromTxn: true },
+  { category: 'dental',                label: 'Pergigian',                      cap: 1_000,  description: 'Pemeriksaan dan rawatan gigi', autoFromTxn: false },
+  { category: 'disability_equipment',  label: 'Peralatan OKU',                  cap: 6_000,  description: 'Peralatan sokongan asas untuk OKU', autoFromTxn: false },
   { category: 'mental_health',         label: 'Kesihatan Mental',               cap: 1_000,  description: 'Kos pemeriksaan/rawatan kesihatan mental', autoFromTxn: true },
   { category: 'vaccination',           label: 'Vaksinasi Diri & Keluarga',      cap: 1_000,  description: 'Kos vaksinasi (diri, pasangan, anak)', autoFromTxn: true },
   { category: 'complete_medical_exam', label: 'Pemeriksaan Perubatan Penuh',    cap: 1_000,  description: 'Kos pemeriksaan perubatan menyeluruh', autoFromTxn: true },
@@ -67,8 +70,9 @@ export const RELIEF_META: ReliefMeta[] = [
   { category: 'self_education',        label: 'Pendidikan Diri',                cap: 7_000,  description: 'Yuran pengajian/kursus peningkatan kemahiran', autoFromTxn: true },
   { category: 'sspn',                  label: 'SSPN Net Simpanan',              cap: 8_000,  description: 'Simpanan Skim Simpanan Pendidikan Nasional', autoFromTxn: false },
   // Lifestyle
-  { category: 'lifestyle',             label: 'Gaya Hidup (Buku, Internet, dll)', cap: 2_500, description: 'Buku, majalah, sukan, langganan internet, komputer', autoFromTxn: true },
+  { category: 'lifestyle',             label: 'Gaya Hidup (Buku, Internet, dll)', cap: 2_500, description: 'Buku, majalah, langganan internet, komputer, kursus', autoFromTxn: true },
   { category: 'lifestyle_additional',  label: 'Gaya Hidup Tambahan (Sukan)',    cap: 1_000,  description: 'Peralatan sukan, yuran gym, pendaftaran pertandingan', autoFromTxn: true },
+  { category: 'domestic_tourism',      label: 'Pelancongan Domestik',           cap: 1_000,  description: 'Bayaran masuk pusat pelancongan dan program seni budaya (mulai TT 2026)', autoFromTxn: false, since: 2026 },
   { category: 'ev_charging',           label: 'Kemudahan Pengecas EV',          cap: 2_500,  description: 'Kos pemasangan kemudahan pengecas kenderaan elektrik', autoFromTxn: false },
   // Family
   { category: 'spouse',                label: 'Pasangan',                       cap: 4_000,  description: 'Pelepasan untuk pasangan (tiada pendapatan)', autoFromTxn: false },
@@ -85,10 +89,11 @@ export const RELIEF_META: ReliefMeta[] = [
 
 export const RELIEF_MAP = Object.fromEntries(RELIEF_META.map(r => [r.category, r]))
 
-// Reliefs that share one LHDN limit on top of their own caps
+// Reliefs that share one LHDN limit on top of their own caps. The small group comes before the one it sits in.
 const SHARED_CAPS: Array<[string[], number]> = [
   [['life_insurance_epf', 'epf_voluntary'], 7_000],
-  [['serious_illness', 'mental_health', 'vaccination', 'complete_medical_exam'], 10_000],
+  [['mental_health', 'complete_medical_exam'], 1_000],
+  [['serious_illness', 'dental', 'mental_health', 'vaccination', 'complete_medical_exam'], 10_000],
 ]
 
 /** Zakat is a rebate on the tax itself (calcTaxSummary), so it is not counted here. */
@@ -99,11 +104,15 @@ export function totalRelief(reliefs: { category: string; claimed_amount: number 
     const cap = RELIEF_MAP[r.category]?.cap ?? Infinity
     claimed.set(r.category, Math.min((claimed.get(r.category) ?? 0) + r.claimed_amount, cap))
   }
-  let total = [...claimed.values()].reduce((s, n) => s + n, 0)
   for (const [group, cap] of SHARED_CAPS) {
-    total -= Math.max(0, group.reduce((s, c) => s + (claimed.get(c) ?? 0), 0) - cap)
+    let over = group.reduce((s, c) => s + (claimed.get(c) ?? 0), 0) - cap
+    for (const c of group) {
+      const cut = Math.min(Math.max(0, over), claimed.get(c) ?? 0)
+      claimed.set(c, (claimed.get(c) ?? 0) - cut)
+      over -= cut
+    }
   }
-  return total
+  return [...claimed.values()].reduce((s, n) => s + n, 0)
 }
 
 export interface TaxSummary {

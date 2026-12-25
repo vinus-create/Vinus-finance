@@ -71,8 +71,7 @@ export async function enrichCategories(
 async function aiGuessCategories(merchants: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   try {
-    const { getFlashModel } = await import('@/lib/ai/gemini')
-    const model = await getFlashModel()
+    const [{ askGemini }, { readJson }] = await Promise.all([import('@/lib/ai/gemini'), import('@/lib/ai/clean')])
     const catList = EXPENSE_CATEGORIES.map(c => `${c.value} (${c.label})`).join(', ')
     const prompt = `You are categorizing Malaysian expense merchants. For each merchant below, use your knowledge of what the business does (e.g. "Pinduoduo" is a Chinese online shopping platform, "Sin Nam Huat" is a Malaysian chicken rice restaurant chain) and pick the best category id from this list:
 ${catList}
@@ -81,8 +80,7 @@ Merchants: ${JSON.stringify(merchants)}
 
 Reply with ONLY a JSON object mapping each merchant to a category id. If you genuinely cannot tell what a merchant is, omit it. Example: {"pinduoduo": "shopee", "sin nam huat": "restaurant"}`
 
-    const result = await model.generateContent(prompt)
-    const parsed = JSON.parse(result.response.text()) as Record<string, string>
+    const parsed = readJson(await askGemini(prompt)) as Record<string, string>
     for (const [k, v] of Object.entries(parsed)) {
       if (isValidCategorySlug(v) && v !== 'other_expense') out.set(merchantKey(k), v)
     }

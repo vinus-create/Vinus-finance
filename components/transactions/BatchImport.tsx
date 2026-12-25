@@ -7,6 +7,8 @@ import type { ParsedTransaction } from '@/lib/ai/parser'
 import type { IngestMeta, IngestSaveRequest } from '@/lib/types/ingest.types'
 import type { DetectedAccount } from './PDFParser'
 import { ic } from '@/components/ui/icon'
+import { useLang } from '@/lib/i18n/LanguageProvider'
+import { ingestFile, saveImport } from '@/lib/utils/upload'
 
 type State = 'waiting' | 'reading' | 'ready' | 'duplicate' | 'failed' | 'saving' | 'saved'
 type Parsed = IngestMeta & { transactions: ParsedTransaction[]; detectedAccount: DetectedAccount | null }
@@ -15,7 +17,6 @@ interface Item { file: File; state: State; note?: string; parsed?: Parsed; accou
 const ICON: Record<State, string> = { waiting: '⏳', reading: '🔍', ready: '✅', duplicate: '🔁', failed: '⚠️', saving: '💾', saved: '🎉' }
 const NEW = '__new__'
 const AT_ONCE = 3
-const MAX_BYTES = 4.4 * 1024 * 1024   // Vercel refuses request bodies over 4.5 MB
 
 const stmt = (p?: Parsed) => p?.detectedAccount ?? p?.candidateAccount ?? null
 /** Oldest statement first, so the newest closing balance is the one that stays. */
@@ -23,6 +24,7 @@ const dateOf = (i: Item) => stmt(i.parsed)?.statement_date || i.parsed?.transact
 
 /** Several statements at once: read 3 at a time, check the list, save everything with one button. */
 export default function BatchImport({ files, onCancel, onSaved }: { files: File[]; onCancel: () => void; onSaved: () => void }) {
+  const { L } = useLang()
   const [items, setItems] = useState<Item[]>(() => files.map(file => ({ file, state: 'waiting', account: '', ledger: 'personal' })))
   const [accounts, setAccounts] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -30,19 +32,16 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
   const patch = (idx: number, p: Partial<Item>) => setItems(prev => prev.map((it, i) => i === idx ? { ...it, ...p } : it))
 
   async function read(idx: number) {
-    const file = files[idx]
-    if (file.size > MAX_BYTES) return patch(idx, { state: 'failed', note: '文件超过 4.4 MB，请拆小或压缩' })
     patch(idx, { state: 'reading', note: undefined })
     try {
-      const fd = new FormData()
-      fd.set('type', 'pdf')
-      fd.set('file', file)
-      const res = await fetch('/api/ingest', { method: 'POST', body: fd })
-      const data = await res.json().catch(() => ({ error: `服务器没有回应（${res.status}）` }))
-      if (res.status === 409) return patch(idx, { state: 'duplicate', note: '已经导入过，跳过' })
+      const { status, data } = await ingestFile('pdf', files[idx], L)
+      if (status === 409) return patch(idx, { state: 'duplicate', note: '已经导入过，跳过' })
       if (!data.success) return patch(idx, { state: 'failed', note: data.error ?? '读不出来' })
       const parsed = data as Parsed
       const rows = parsed.transactions.length
+      // nobody looks at the single rows here, so a file with a hole goes through the review screen instead
+      const unread = parsed.transactions.filter(t => t.date_unknown || !(t.amount > 0)).length
+      if (unread) return patch(idx, { state: 'failed', note: L('有 {n} 笔的日期或金额读不到，请单独导入这一份', { n: unread }) })
       patch(idx, {
         state: rows ? 'ready' : 'duplicate',
         note: rows ? undefined : '没有新的交易',
@@ -50,8 +49,8 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
         account: parsed.detectedAccount?.name ?? '',
         ledger: parsed.suggestedLedger ?? (parsed.transactions.filter(t => t.ledger === 'business').length * 2 > rows ? 'business' : 'personal'),
       })
-    } catch {
-      patch(idx, { state: 'failed', note: '网络断了，点「重试」' })
+    } catch (e) {
+      patch(idx, { state: 'failed', note: e instanceof Error ? e.message : undefined })
     }
   }
 
@@ -88,11 +87,10 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
         statementSync: info ? { account_name: account, closing_balance: info.closing_balance, statement_date: info.statement_date ?? null } : null,
       }
       try {
-        const res = await fetch('/api/ingest/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-        const data = await res.json()
+        const { data } = await saveImport(payload, L)
         if (!data.success) throw new Error(data.error)
         const extra = `${data.skippedDuplicates ? `，跳过 ${data.skippedDuplicates} 笔重复` : ''}${data.mergedManual ? `，${data.mergedManual} 笔和你手记的合并` : ''}`
-        patch(idx, { state: 'saved', note: `存了 ${data.insertedIds.length} 笔${extra}` })
+        patch(idx, { state: 'saved', note: data.warning ?? `存了 ${data.insertedIds.length} 笔${extra}` })
       } catch (e) {
         patch(idx, { state: 'ready', note: `没存成功：${e instanceof Error ? e.message : '请再试'}` })
       }
@@ -126,7 +124,7 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
                     {ic(it.ledger === 'business' ? '🏪 生意' : '👤 个人')}
                   </button>
                 )}
-                {it.state === 'failed' && it.file.size <= MAX_BYTES && (
+                {it.state === 'failed' && (
                   <button onClick={() => read(idx)} className="h-9 px-3 rounded-full border border-border text-xs">重试</button>
                 )}
               </div>

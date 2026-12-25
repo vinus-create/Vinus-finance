@@ -14,7 +14,6 @@ import { EXPENSE_CATEGORY_MAP, INCOME_CATEGORY_MAP } from '@/lib/constants/categ
 import { getCategoryLabel } from '@/lib/utils/category-i18n'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
-import { DATE_LOCALE } from '@/lib/i18n/index'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { selectAll } from '@/lib/utils/select-all'
 import { upcomingDues, verdict } from '@/lib/utils/outlook'
@@ -117,11 +116,6 @@ export default async function DashboardPage({ searchParams }: Props) {
     const m = byKey.get(x.transaction_date.slice(0, 7))
     if (m) m[x.ledger === 'business' ? 'business' : 'personal'][x.type === 'income' && !isMoneyBack(x) ? 0 : 1] += isMoneyBack(x) ? -Number(x.amount) : Number(x.amount)
   }
-
-  const monthLabel = new Date(year, month - 1, 1).toLocaleDateString(DATE_LOCALE[lang], {
-    month: 'long',
-    year: 'numeric',
-  })
 
   const monthTxns = txns.filter(x => x.transaction_date.startsWith(selected))
   const totalExpense = flow(monthTxns).expense

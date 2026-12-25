@@ -24,6 +24,7 @@ import { pickAccount } from '@/lib/utils/account-alias'
 import { onAccount } from '@/lib/utils/statement-rows'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
 import { shrinkPhoto, storeReceipt } from '@/lib/utils/receipt'
+import { saveImport } from '@/lib/utils/upload'
 
 interface Props {
   transactions: ParsedTransaction[]
@@ -91,9 +92,10 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
     ingestMeta?.suggestedLedger ?? (transactions.some(tx => tx.ledger === 'business') ? 'business' : 'personal')
   )
   const [globalAccount, setGlobalAccount] = useState<string>(detectedAccount?.name ?? '')
-  const { t, lang } = useLang()
+  const { t, lang, L } = useLang()
   const customCats = useCustomCategories()
 
+  const candidateName = ingestMeta?.candidateAccount?.suggested_name
   const loadAccounts = useCallback(async () => {
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
@@ -110,16 +112,15 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
       // Same strict mapping the save route applies, so the preview shows the
       // account each row will really land in ("Touch n Go" → "TNG eWallet").
       // Exact names (incl. the user's own picks) are never touched.
-      const creating = ingestMeta?.candidateAccount?.suggested_name
       const fix = (n: string | null | undefined) =>
-        !n || n === creating || accts.some(a => a.name === n) ? n : (pickAccount(n, accts)?.name ?? n)
+        !n || n === candidateName || accts.some(a => a.name === n) ? n : (pickAccount(n, accts)?.name ?? n)
       setEdited(prev => prev.map(t => ({
         ...t,
         account_name: fix(t.account_name) ?? t.account_name,
         to_account_name: t.type === 'transfer' ? (fix(t.to_account_name) ?? null) : t.to_account_name,
       })))
     }
-  }, [])
+  }, [candidateName])
 
   useEffect(() => { loadAccounts() }, [loadAccounts])
 
@@ -130,6 +131,8 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
   /** Drop a row from this import entirely (it is simply never saved). */
   function removeRow(idx: number) {
     setEdited(prev => prev.filter((_, i) => i !== idx))
+    setCatTouched(prev => new Set([...prev].filter(i => i !== idx).map(i => i > idx ? i - 1 : i)))   // the rows below move up
+    setShowCustomInput({})
     setExpandedIdx(null)
   }
 
@@ -174,15 +177,6 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
     setShowCustomInput(prev => ({ ...prev, [idx]: false }))
   }
 
-  function sanitizeDate(dateStr: string): string {
-    const m = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/)
-    if (!m) return dateStr
-    const [, year, month, day] = m
-    if (parseInt(month) > 12 && parseInt(day) <= 12) return `${year}-${day}-${month}`
-    if (parseInt(month) > 12) return todayMY()
-    return dateStr
-  }
-
   /** Pull a default-skipped (suspected duplicate) row back into the import list */
   function includeSkipped(idx: number) {
     const row = skipped[idx]
@@ -201,7 +195,6 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         .filter(txn => txn.amount > 0)
         .map(txn => ({
           ...txn,
-          transaction_date: sanitizeDate(txn.transaction_date),
           // a transfer's source may legitimately be unknown ("") — never invent 'Cash'
           account_name: txn.type === 'transfer'
             ? (txn.account_name ?? '')
@@ -225,13 +218,9 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         statementSync,
       }
 
-      const res = await fetch('/api/ingest/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const data = await res.json()
+      const { data } = await saveImport(payload, L)
       if (!data.success) throw new Error(data.error ?? t.preview_error_save)
+      if (data.warning) toast.error(data.warning)
       if (data.mergedManual) toast.success(`${data.mergedManual} 笔你手记过，已和对账单合并`)
 
       // Keep the photo with what it paid for. The rows are saved already, so a failure here only says so.
@@ -282,13 +271,11 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
     }
   }
 
-  // Keep each row's index into `edited` — update/remove/account helpers all address
-  // that array, so filtering without it silently edits the wrong row.
-  const valid = edited
-    .map((txn, origIdx) => ({ txn, origIdx }))
-    .filter(({ txn }) => txn.amount > 0)
-  const saveLabel = valid.length > 1
-    ? t.preview_save_many.replace('{n}', String(valid.length))
+  // Every row is shown, also one the AI could not read completely: a row that quietly goes missing
+  // is worse than a row that asks. Saving waits until each has a date and an amount.
+  const unread = edited.filter(txn => !(txn.amount > 0) || txn.date_unknown).length
+  const saveLabel = edited.length > 1
+    ? t.preview_save_many.replace('{n}', String(edited.length))
     : t.preview_save
 
   return (
@@ -376,18 +363,18 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         </div>
       )}
 
-      <p className="text-xs text-muted-foreground">{valid.length} {t.preview_detected}</p>
+      <p className="text-xs text-muted-foreground">{edited.length} {t.preview_detected}</p>
 
       {/* Transaction cards */}
       <div className="space-y-2 max-h-[50dvh] overflow-y-auto pr-0.5">
-        {valid.map(({ txn, origIdx }) => {
+        {edited.map((txn, origIdx) => {
           const isExpanded = expandedIdx === origIdx
           const acctName = resolvedAccountName(origIdx)
           const catOptions = catOptionsFor(txn.type)
           const currentCat = catSlug(txn)
 
           return (
-            <Card key={origIdx} className="bg-muted border-0 overflow-hidden">
+            <Card key={txn.id ?? origIdx} className="bg-muted border-0 overflow-hidden">
               <CardContent className="p-0">
                 <div className="p-3 flex items-start gap-2">
                   <IconTile e={getTxnIcon(txn, customCats)} className="size-9 text-base" />
@@ -400,7 +387,12 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                     <p className="text-xs text-muted-foreground">{getTxnLabel(txn, t.preview_transfer, lang, customCats)} • {txn.type === 'transfer'
                       ? `${acctName || '?'} → ${txn.to_account_name || '?'}`
                       : (acctName || 'Cash')}</p>
-                    <p className="text-xs text-muted-foreground">{txn.transaction_date}</p>
+                    {txn.date_unknown ? (
+                      <button onClick={() => setExpandedIdx(origIdx)} className="text-xs font-medium text-amber-700 dark:text-amber-400 underline">{L('日期读不到，点这里填')}</button>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{txn.transaction_date}</p>
+                    )}
+                    {!(txn.amount > 0) && <button onClick={() => setExpandedIdx(origIdx)} className="block text-xs font-medium text-amber-700 dark:text-amber-400 underline">{L('金额读不到，点这里填')}</button>}
                     {accounts.length > 0 && (() => {
                       const creating = (!detectedAccount && createCandidate) ? ingestMeta?.candidateAccount?.suggested_name : null
                       const known = (n?: string | null) => !n || n === creating || accounts.some(a => a.name === n)
@@ -449,11 +441,14 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                         value={txn.merchant_name || txn.description || ''}
                         onChange={e => update(origIdx, { merchant_name: e.target.value, description: e.target.value })} />
                       <Input type="number" step="0.01" className="col-span-2 h-9 text-sm bg-background"
-                        value={txn.amount} onChange={e => update(origIdx, { amount: Math.round((parseFloat(e.target.value) || 0) * 100) / 100 })} />
+                        value={txn.amount || ''} onChange={e => update(origIdx, { amount: Math.round((parseFloat(e.target.value) || 0) * 100) / 100 })} />
                     </div>
 
-                    <Input type="date" className="h-9 text-sm bg-background" value={txn.transaction_date}
-                      onChange={e => update(origIdx, { transaction_date: e.target.value })} />
+                    <div className="flex gap-2">
+                      <Input type="date" aria-label={L('日期')} className={cn('h-9 text-sm bg-background', txn.date_unknown && 'border-amber-500')} value={txn.date_unknown ? '' : txn.transaction_date}
+                        onChange={e => e.target.value && update(origIdx, { transaction_date: e.target.value, date_unknown: false })} />
+                      {txn.date_unknown && <Button variant="outline" className="h-9 text-xs shrink-0" onClick={() => update(origIdx, { transaction_date: todayMY(), date_unknown: false })}>{L('用今天')}</Button>}
+                    </div>
 
                     {/* Category picker — built-in (localized) + custom, per row type */}
                     {catOptions.length > 0 && (
@@ -573,8 +568,8 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
       {error && <p className="text-xs text-red-500">{error}</p>}
 
       <Button className="w-full bg-emerald-500 text-white hover:bg-emerald-600 h-11"
-        onClick={handleSave} disabled={saving || valid.length === 0}>
-        {ic(saving ? t.preview_saving : `💾 ${saveLabel}`)}
+        onClick={handleSave} disabled={saving || edited.length === 0 || unread > 0}>
+        {ic(saving ? t.preview_saving : unread > 0 ? L('还有 {n} 笔要补日期或金额', { n: unread }) : `💾 ${saveLabel}`)}
       </Button>
 
       <Button variant="ghost" className="w-full" onClick={onDiscard} disabled={saving}>

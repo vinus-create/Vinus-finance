@@ -205,9 +205,9 @@ export const en: Translations = {
   parser_pdf_hint: 'All transactions in the statement will be extracted automatically',
   parser_pdf_select: 'Select file (PDF / Image)',
   parser_pdf_camera: 'Take Photo',
-  parser_pdf_max: 'PDF, JPG, PNG · Max 20 MB',
+  parser_pdf_max: 'PDF (max 4.4 MB), JPG, PNG',
   parser_pdf_err_type: 'Please select a PDF or image file (JPG / PNG)',
-  parser_pdf_err_size: 'File too large (max 20 MB)',
+  parser_pdf_err_size: 'This PDF is too big (max 4.4 MB). Take photos instead, or download a smaller version from your bank',
   // ── TransactionPreview ───────────────────────
   preview_detected: 'transactions detected',
   preview_save: 'Save Transaction',
@@ -326,7 +326,7 @@ export const en: Translations = {
   tax_disclaimer: '* Estimate only. Refer to LHDN website for exact calculations.',
   // ── Receipt Parser ────────────────────────────
   parser_receipt_select: 'Take photo or select file',
-  parser_receipt_formats: 'JPEG, PNG, WebP — max 20 MB',
+  parser_receipt_formats: 'JPEG, PNG, WebP · big photos are made smaller',
   parser_receipt_err_type: 'Unsupported format. Please select JPEG, PNG or WebP.',
   parser_analyse_receipt: '🔍 Analyse Receipt',
   parser_analysing_receipt: '⏳ Analysing receipt...',

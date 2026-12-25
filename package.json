@@ -1,16 +1,22 @@
 {
   "name": "vinus-finance",
-  "version": "1.114.0",
+  "version": "1.115.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "check": "eslint --cache --cache-location node_modules/.cache/eslint/ --max-warnings 0 && node --test \"lib/**/*.test.mjs\" \"supabase/tests/*.test.mjs\"",
+    "build": "npm run check && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test \"lib/**/*.test.mjs\" \"supabase/tests/*.test.mjs\"",
+    "test:app": "node scripts/e2e.mjs",
+    "backup": "node scripts/backup.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
-    "@google/generative-ai": "^0.24.1",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.106.2",
     "class-variance-authority": "^0.7.1",

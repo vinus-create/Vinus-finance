@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/button'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import type { ParsedStockTrade, InvestmentStatementInfo } from '@/lib/ai/parser'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { ingestFile, MAX_UPLOAD } from '@/lib/utils/upload'
 
 interface Props {
   onParsed: (trades: ParsedStockTrade[], info: InvestmentStatementInfo | null) => void
 }
 
 export default function InvestmentParser({ onParsed }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const [file, setFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -23,7 +24,7 @@ export default function InvestmentParser({ onParsed }: Props) {
     const f = e.target.files?.[0]
     if (!f) return
     if (f.type !== 'application/pdf') { setError('PDF files only'); return }
-    if (f.size > 20 * 1024 * 1024) { setError('Max 20 MB'); return }
+    if (f.size > MAX_UPLOAD) { setError(t.parser_pdf_err_size); return }
     setError(null)
     setFile(f)
     setResult(null)
@@ -35,11 +36,8 @@ export default function InvestmentParser({ onParsed }: Props) {
     setLoading(true)
     setError(null)
     try {
-      const fd = new FormData()
-      fd.set('type', 'investment')
-      fd.set('file', file)
-      const res = await fetch('/api/ingest', { method: 'POST', body: fd })
-      const data = await res.json()
+      const { status, data } = await ingestFile('investment', file, L)
+      if (status === 409) throw new Error(L('这份文件已经导入过了（内容相同）'))
       if (!data.success) throw new Error(data.error ?? t.err_parse_failed)
       setResult({ trades: data.trades, info: data.statementInfo })
       onParsed(data.trades, data.statementInfo)
@@ -51,15 +49,12 @@ export default function InvestmentParser({ onParsed }: Props) {
   }
 
   async function handleSave() {
-    if (!file) return
+    if (!file || !result) return
     setLoading(true)
     try {
-      const fd = new FormData()
-      fd.set('type', 'investment')
-      fd.set('file', file)
-      fd.set('save', 'true')
-      const res = await fetch('/api/ingest', { method: 'POST', body: fd })
-      const data = await res.json()
+      // the trades on the screen are what gets saved, the file is not read by the AI a second time
+      const { status, data } = await ingestFile('investment', file, L, { save: 'true', trades: JSON.stringify(result.trades) })
+      if (status === 409) throw new Error(L('这份文件已经导入过了（内容相同）'))
       if (!data.success) throw new Error(data.error ?? 'Save failed')
       setSaved(true)
     } catch (err) {

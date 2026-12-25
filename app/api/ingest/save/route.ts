@@ -1,12 +1,16 @@
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { computeDedupHash } from '@/lib/utils/dedup'
 import { matchTransfersAgainstDb, type DbTxnLite } from '@/lib/utils/transfer-match'
 import { detectAndRecordLoanPayments, type InsertedTxnLite } from '@/lib/utils/loan-payment-detect'
-import { autoLinkTaxReliefs } from '@/lib/utils/tax-autolink'
 import { pickAccount, type AccountLite } from '@/lib/utils/account-alias'
 import type { IngestSaveRequest, SaveTransactionRow } from '@/lib/types/ingest.types'
 import { matchManualEntries, type ManualRow } from '@/lib/utils/manual-match'
+import { selectIn } from '@/lib/utils/select-all'
+import { must } from '@/lib/utils/must'
+import { alertOwner } from '@/lib/notifications/alert'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 // ─── POST /api/ingest/save ────────────────────────────────────
 // Persists reviewed/edited parsed transactions. Single write path for the
@@ -14,10 +18,23 @@ import { matchManualEntries, type ManualRow } from '@/lib/utils/manual-match'
 // and closing-balance sync all happen in one place.
 //
 // Body: IngestSaveRequest (JSON)
-// Returns: { success, insertedIds, skippedDuplicates, createdAccounts }
+// Returns: { success, insertedIds, skippedDuplicates, createdAccounts, … }
+//
+// Safe to send twice: rows carry their own ids, and every later step only sets values.
 // ─────────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest) {
+  try {
+    return await save(request)
+  } catch (e) {
+    await alertOwner('Saving an import', e)
+    return NextResponse.json({ success: false, error: e instanceof Error ? e.message : String(e) }, { status: 500 })
+  }
+}
+
+const isId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)
+
+async function save(request: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) {
@@ -113,13 +130,13 @@ export async function POST(request: NextRequest) {
       t.amount, t.reference_number ?? null, t.description || null,
     ))
     incomingHashes = hashes
-    const { data: existing } = await supabase
+    const existing = await selectIn<{ dedup_hash: string | null }>(hashes, part => supabase
       .from('transactions')
       .select('dedup_hash')
       .eq('user_id', user.id)
-      .in('dedup_hash', [...new Set(hashes)])
+      .in('dedup_hash', part))
     const dbCount = new Map<string, number>()
-    for (const r of existing ?? []) {
+    for (const r of existing) {
       if (r.dedup_hash) dbCount.set(r.dedup_hash, (dbCount.get(r.dedup_hash) ?? 0) + 1)
     }
     const seen = new Map<string, number>()
@@ -175,87 +192,71 @@ export async function POST(request: NextRequest) {
       finalRows = matched.rows as SaveTransactionRow[]
       mergedTransfers = matched.droppedCount
       for (const c of matched.conversions) {
-        await supabase.from('transactions').update({
+        await must(supabase.from('transactions').update({
           type: 'transfer',
           expense_category: null,
           income_category: null,
           account_name: c.account_name,
           to_account_name: c.to_account_name,
           is_tax_deductible: false,
-        }).eq('id', c.id).eq('user_id', user.id)
+        }).eq('id', c.id).eq('user_id', user.id))
       }
     }
   }
 
-  if (finalRows.length === 0) {
-    if (body.batchId) {
-      await supabase.from('import_batches')
-        .update({ status: 'completed', inserted_rows: 0, duplicate_rows: skippedDuplicates })
-        .eq('id', body.batchId).eq('user_id', user.id)
-    }
-    return NextResponse.json({ success: true, insertedIds: [], skippedDuplicates, mergedTransfers, mergedManual, createdAccounts })
-  }
-
-  // 4. Insert — the DB trigger applies all balance effects (incl. transfers)
-  const insertRows = finalRows.map(t => ({
-    user_id: user.id,
-    type: t.type,
-    amount: t.amount,
-    currency: t.currency || 'MYR',
-    expense_category: t.type === 'expense' ? t.expense_category : null,
-    income_category: t.type === 'income' ? t.income_category : null,
-    description: t.description || null,
-    merchant_name: t.merchant_name || null,
-    reference_number: t.reference_number ?? null,
-    transaction_date: t.transaction_date,
-    transaction_time: (t as { transaction_time?: string | null }).transaction_time ?? null,
-    // transfers may have an unknown source ("") — never invent 'Cash' for them
-    account_name: t.type === 'transfer' ? (t.account_name ?? '') : (t.account_name || 'Cash'),
-    to_account_name: t.type === 'transfer' ? (t.to_account_name ?? null) : null,
-    ledger: t.ledger === 'business' ? 'business' : 'personal',
-    is_tax_deductible: t.is_tax_deductible === true,
-    import_batch_id: body.batchId ?? null,
-    is_duplicate_override: t.is_duplicate_override === true,
-  }))
-
-  let { data: inserted, error: insertError } = await supabase
-    .from('transactions')
-    .insert(insertRows)
-    .select('id, type, expense_category, amount, transaction_date, description, merchant_name, is_tax_deductible')
-
-  // Graceful degradation: if migration 001 hasn't been run yet the two new
-  // columns don't exist — retry without them so saving still works.
-  if (insertError && /column|schema cache/i.test(insertError.message)) {
-    const legacyRows = insertRows.map(({ import_batch_id: _b, is_duplicate_override: _o, ...rest }) => rest)
-    const retry = await supabase
+  // 4. Insert — the DB trigger applies all balance effects (incl. transfers).
+  //    Every row carries the id it got when the file was read, so the same save sent
+  //    twice (bad connection, two taps) meets the primary key instead of booking again.
+  let inserted: InsertedTxnLite[] = []
+  if (finalRows.length > 0) {
+    const { data, error } = await supabase
       .from('transactions')
-      .insert(legacyRows)
-      .select('id, type, expense_category, amount, transaction_date, description, merchant_name, is_tax_deductible')
-    inserted = retry.data
-    insertError = retry.error
-  }
-
-  if (insertError) {
-    if (body.batchId) {
-      await supabase.from('import_batches').update({ status: 'failed' })
-        .eq('id', body.batchId).eq('user_id', user.id)
+      .upsert(finalRows.map(t => ({
+        id: isId(t.id) ? t.id : randomUUID(),
+        user_id: user.id,
+        type: t.type,
+        amount: t.amount,
+        currency: t.currency || 'MYR',
+        expense_category: t.type === 'expense' ? t.expense_category : null,
+        income_category: t.type === 'income' ? t.income_category : null,
+        description: t.description || null,
+        merchant_name: t.merchant_name || null,
+        reference_number: t.reference_number ?? null,
+        transaction_date: t.transaction_date,
+        transaction_time: t.transaction_time ?? null,
+        // transfers may have an unknown source ("") — never invent 'Cash' for them
+        account_name: t.type === 'transfer' ? (t.account_name ?? '') : (t.account_name || 'Cash'),
+        to_account_name: t.type === 'transfer' ? (t.to_account_name ?? null) : null,
+        ledger: t.ledger === 'business' ? 'business' : 'personal',
+        is_tax_deductible: t.is_tax_deductible === true,
+        import_batch_id: body.batchId ?? null,
+        is_duplicate_override: t.is_duplicate_override === true,
+      })), { onConflict: 'id', ignoreDuplicates: true })
+      .select('id, type, expense_category, amount, transaction_date, description, merchant_name')
+    if (error) {
+      if (body.batchId) await supabase.from('import_batches').update({ status: 'failed' }).eq('id', body.batchId).eq('user_id', user.id)
+      throw new Error(error.message)
     }
-    return NextResponse.json({ success: false, error: insertError.message }, { status: 500 })
+    inserted = (data ?? []) as InsertedTxnLite[]
+    skippedDuplicates += finalRows.length - inserted.length
   }
-  const insertedIds = inserted?.map(r => r.id) ?? []
+  const insertedIds = inserted.map(r => r.id)
 
-  // 5. Batch bookkeeping
+  // 5. Batch bookkeeping. Counted in the database, so a second attempt never writes 0 over the first one
   if (body.batchId) {
-    await supabase.from('import_batches').update({
+    const { count } = await supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('import_batch_id', body.batchId)
+    const { error } = await supabase.from('import_batches').update({
       status: 'completed',
-      inserted_rows: insertedIds.length,
+      inserted_rows: count ?? insertedIds.length,
       duplicate_rows: skippedDuplicates,
       overridden_rows: finalRows.filter(t => t.is_duplicate_override).length,
     }).eq('id', body.batchId).eq('user_id', user.id)
+    if (error) console.error('[ingest/save] batch not marked:', error.message)
   }
 
   // 6. Closing-balance sync — AFTER inserts so the statement snapshot wins,
   //    and only when this statement is newer than the last one imported.
+  let warning: string | undefined
   if (body.statementSync?.account_name && body.statementSync.closing_balance !== null) {
     const s = body.statementSync
     const closingBalance: number = body.statementSync.closing_balance
@@ -264,6 +265,7 @@ export async function POST(request: NextRequest) {
       .select('id, last_statement_date, account_type')
       .eq('user_id', user.id)
       .eq('name', s.account_name)
+      .eq('is_active', true)   // a switched-off account may still have the same name
       .maybeSingle()
     if (acct) {
       // A statement with no readable date must NEVER override the balance —
@@ -278,11 +280,12 @@ export async function POST(request: NextRequest) {
         const signed = acct.account_type === 'credit_card'
           ? -Math.abs(closingBalance)
           : closingBalance
-        await supabase.from('accounts').update({
+        const { error } = await supabase.from('accounts').update({
           balance: signed,
           last_statement_date: s.statement_date ?? acct.last_statement_date,
           updated_at: new Date().toISOString(),
         }).eq('id', acct.id)
+        if (error) warning = (await getServerTranslations()).L('交易存好了，但户口余额没有更新，请再导入一次这份对账单')
       }
     }
   }
@@ -291,27 +294,9 @@ export async function POST(request: NextRequest) {
   //    balance decremented; idempotent via loan_payments.transaction_id UNIQUE
   let loanPaymentsRecorded = 0
   try {
-    loanPaymentsRecorded = await detectAndRecordLoanPayments(
-      supabase, user.id, (inserted ?? []) as InsertedTxnLite[],
-    )
+    loanPaymentsRecorded = await detectAndRecordLoanPayments(supabase, user.id, inserted)
   } catch (e) {
-    console.error('[ingest/save] loan detection failed:', e)
-  }
-
-  // 8. LHDN relief auto-link: deductible expenses claimed against the right
-  //    relief category (capped at YA limit); ambiguous ones returned as suggestions
-  let taxLink = { linkedCount: 0, suggestions: [] as unknown[] }
-  try {
-    taxLink = await autoLinkTaxReliefs(supabase, user.id, (inserted ?? []).map(r => ({
-      id: r.id,
-      type: r.type,
-      expense_category: r.expense_category,
-      amount: Number(r.amount),
-      transaction_date: r.transaction_date,
-      is_tax_deductible: r.is_tax_deductible === true,
-    })))
-  } catch (e) {
-    console.error('[ingest/save] tax auto-link failed:', e)
+    await alertOwner('Loan payments of an import', e)
   }
 
   return NextResponse.json({
@@ -322,7 +307,6 @@ export async function POST(request: NextRequest) {
     mergedManual,
     createdAccounts,
     loanPaymentsRecorded,
-    taxLinked: taxLink.linkedCount,
-    taxSuggestions: taxLink.suggestions,
+    warning,
   })
 }

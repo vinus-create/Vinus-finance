@@ -44,12 +44,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const { t, lang } = await getServerTranslations()
+  const { t, lang, words } = await getServerTranslations()
 
   return (
     <html lang={lang} className={`${geist.variable} h-full antialiased`}>
       <body className="min-h-full bg-background text-foreground">
-        <LanguageProvider initialLang={lang} initialT={t}>
+        <LanguageProvider initialLang={lang} initialT={t} words={words}>
           <PushNotificationManager />
           {children}
         </LanguageProvider>

@@ -107,7 +107,7 @@ export default function OnboardingPage() {
   // Step 4
   const [phone, setPhone] = useState('')
 
-  async function saveAndFinish(skipAll = false) {
+  async function saveAndFinish() {
     setSaving(true)
     try {
       const supabase = createClient()
@@ -377,7 +377,7 @@ export default function OnboardingPage() {
             onClick={() => {
               if (step === TOTAL_STEPS) {
                 if (!showSkipWarning) { setShowSkipWarning(true); return }
-                saveAndFinish(true)
+                saveAndFinish()
               } else {
                 setStep(s => s + 1)
               }
@@ -395,7 +395,7 @@ export default function OnboardingPage() {
         {step === 1 && (
           <button
             type="button"
-            onClick={() => saveAndFinish(true)}
+            onClick={() => saveAndFinish()}
             className="mt-2 w-full py-2 text-[11px] text-muted-foreground/60 hover:text-muted-foreground transition-colors"
           >
             跳过全部，直接进入 App（部分功能无法使用）

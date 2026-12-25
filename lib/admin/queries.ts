@@ -360,7 +360,7 @@ export async function getApiUsage(): Promise<ApiUsage> {
     .from('api_usage')
     .select('day, tier, count')
     .gte('day', `${monthPrefix}-01`)
-    .neq('tier', 'admin_fail')   // wrong admin passwords share this table (api/admin/login)
+    .in('tier', ['standard', 'hq'])   // the per-user limit (lib/ai/limit.ts) and wrong admin passwords count here too
 
   const buckets = new Map<string, { standard: number; hq: number }>()
   for (let i = 13; i >= 0; i--) {

@@ -20,13 +20,6 @@ interface Props {
   recurring: Recurring[]
 }
 
-function ordinal(n: number) {
-  if (n >= 11 && n <= 13) return `${n}th`
-  const s = ['th', 'st', 'nd', 'rd']
-  const v = n % 10
-  return `${n}${s[v] ?? 'th'}`
-}
-
 export default function BillsClient({ initialBills, recurring }: Props) {
   const router = useRouter()
   const [bills, setBills] = useState<MonthlyBill[]>(initialBills)

@@ -7,6 +7,7 @@ import type { IngestMeta } from '@/lib/types/ingest.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import BatchImport from './BatchImport'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { ingestFile, MAX_UPLOAD } from '@/lib/utils/upload'
 
 export interface DetectedAccount {
   id: string
@@ -27,7 +28,7 @@ const VALID_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']
 const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png']
 
 export default function PDFParser({ onParsed, onSaved }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const [file, setFile] = useState<File | null>(null)
   const [batch, setBatch] = useState<File[] | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -43,7 +44,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
       setError(t.parser_pdf_err_type)
       return
     }
-    if (f.size > 20 * 1024 * 1024) {
+    if (f.type === 'application/pdf' && f.size > MAX_UPLOAD) {   // photos are made smaller by themselves
       setError(t.parser_pdf_err_size)
       return
     }
@@ -99,12 +100,8 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
     setError(null)
     setDupBatch(null)
     try {
-      const fd = new FormData()
-      fd.set('type', 'pdf')
-      fd.set('file', file)
-      const res = await fetch('/api/ingest', { method: 'POST', body: fd })
-      const data = await res.json()
-      if (res.status === 409 && data.error === 'duplicate_file') {
+      const { status, data } = await ingestFile('pdf', file, L)
+      if (status === 409 && data.error === 'duplicate_file') {
         setDupBatch(data.duplicateBatch ?? null)
         throw new Error('这份对账单已经导入过了（文件内容相同）。')
       }

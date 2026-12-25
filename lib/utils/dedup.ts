@@ -38,6 +38,15 @@ export function computeDedupHash(
   return createHash('md5').update(payload, 'utf8').digest('hex')
 }
 
+/**
+ * The same parts always give the same row id, so writing something twice (a retry, a double tap,
+ * a message Telegram delivers again) hits the primary key instead of making a second row.
+ */
+export function stableId(...parts: Array<string | number>): string {
+  const h = createHash('md5').update(parts.join('|'), 'utf8').digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+
 export function sha256Hex(buf: Buffer | Uint8Array): string {
   return createHash('sha256').update(buf).digest('hex')
 }

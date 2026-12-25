@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { getFlashModel } from '@/lib/ai/gemini'
+import { askGemini } from '@/lib/ai/gemini'
+import { ANSWER_IN } from '@/lib/ai/prompts'
+import { aiAllowed } from '@/lib/ai/limit'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 export const maxDuration = 30
 
@@ -50,15 +53,15 @@ export async function POST() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!(await aiAllowed(user.id))) return NextResponse.json({ error: (await getServerTranslations()).L('今天用 AI 的次数太多了，请明天再试') }, { status: 429 })
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('full_name, date_of_birth')
+    .select('date_of_birth')
     .eq('id', user.id)
     .single()
 
   const dob = (profile as { date_of_birth?: string | null } | null)?.date_of_birth
-  const name = profile?.full_name ?? '用户'
 
   if (!dob) {
     return NextResponse.json({
@@ -67,6 +70,7 @@ export async function POST() {
     })
   }
 
+  const { lang, L } = await getServerTranslations()
   const dobDate = new Date(dob)
   const birthYear = dobDate.getFullYear()
   const birthMonth = dobDate.getMonth() + 1
@@ -81,7 +85,6 @@ export async function POST() {
   const prompt = `你是一位精通中西方命理的马来西亚财务命运分析师，结合生肖、星座、数字命理，给出有趣且有参考价值的财运分析。
 
 用户资料：
-- 姓名：${name}
 - 年龄：${age} 岁
 - 出生日期：${dob}
 - 生肖：${chineseZodiac}年（${birthYear}年）
@@ -89,7 +92,7 @@ export async function POST() {
 - 数字命理生命路径数：${lifePath}
 - 当前年份：${currentYear}年（${getChineseZodiac(currentYear)}年）
 
-请用简体中文写一份约500字的财运分析报告，包括以下几个部分，每部分用清晰标题分隔：
+请写一份约500字的财运分析报告。${ANSWER_IN[lang]}报告包括以下几个部分，每部分用清晰标题分隔：
 
 🔮 **${currentYear}年整体财运总评**（评分1-10，简短总结）
 
@@ -106,16 +109,11 @@ export async function POST() {
 结尾加一句激励语。语气要有趣、接地气，带一点马来西亚华人文化味道。`
 
   try {
-    const model = await getFlashModel()
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'text/plain', temperature: 0.9 },
-    })
-    const analysis = result.response.text().trim()
+    const analysis = (await askGemini(prompt, { json: false, temperature: 0.9 })).trim()
     return NextResponse.json({
       success: true,
       analysis,
-      meta: { chineseZodiac, westernZodiac, lifePath, age, currentYear },
+      meta: { chineseZodiac: L(chineseZodiac), westernZodiac: L(westernZodiac), lifePath, age, currentYear },
     })
   } catch (err) {
     console.error('[fortune]', err)

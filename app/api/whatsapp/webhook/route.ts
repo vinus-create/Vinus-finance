@@ -136,8 +136,8 @@ export async function POST(request: NextRequest) {
         reply = `❓ Couldn't parse that.\n\nTry:\n• "rm15 nasi lemak"\n• "rm4500 salary"\n• Send HELP for more`
       } else {
         const txn = result.transactions[0]
-        const saved = await saveTxn(supabase, userId, txn)
-        reply = formatConfirmation(txn, saved?.id)
+        await saveTxn(supabase, userId, txn)
+        reply = formatConfirmation(txn)
       }
 
     // ── Image → parse receipt ────────────────────────────────
@@ -150,8 +150,8 @@ export async function POST(request: NextRequest) {
           const result = await parseImageTransaction(base64, mimeType as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif')
           if (result.success && result.transactions.length > 0) {
             const txn = result.transactions[0]
-            const saved = await saveTxn(supabase, userId, txn)
-            reply = formatConfirmation(txn, saved?.id)
+            await saveTxn(supabase, userId, txn)
+            reply = formatConfirmation(txn)
           } else {
             reply = `📸 Couldn't read this receipt. Please send a clearer photo.`
           }
@@ -171,8 +171,8 @@ export async function POST(request: NextRequest) {
           const result = await parseVoiceAudioTransaction(base64, mimeType || 'audio/ogg')
           if (result.success && result.transactions.length > 0) {
             const txn = result.transactions[0]
-            const saved = await saveTxn(supabase, userId, txn)
-            reply = formatConfirmation(txn, saved?.id)
+            await saveTxn(supabase, userId, txn)
+            reply = formatConfirmation(txn)
           } else {
             reply = `🎤 Couldn't understand the voice note. Please try again or type it instead.`
           }
@@ -216,7 +216,7 @@ async function saveTxn(supabase: any, userId: string, txn: any) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function formatConfirmation(txn: any, id?: string): string {
+function formatConfirmation(txn: any): string {
   const sign = txn.type === 'income' ? '+' : '-'
   const emoji = txn.type === 'income' ? '💰' : txn.type === 'transfer' ? '🔄' : '💸'
   const name = txn.merchant_name || txn.description || 'Transaction'

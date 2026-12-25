@@ -20,9 +20,9 @@ export async function removeReceipts(supabase: SupabaseClient, deleted: Array<{ 
 }
 
 /** Browser only: phone photos are 3–8 MB; 1800 px at 80 % stays readable at about 0.3 MB. */
-export async function shrinkPhoto(file: File): Promise<Blob> {
+export async function shrinkPhoto(file: File, longest = 1800, quality = 0.8): Promise<Blob> {
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  const scale = Math.min(1, 1800 / Math.max(img.width, img.height))
+  const scale = Math.min(1, longest / Math.max(img.width, img.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(img.width * scale)
   canvas.height = Math.round(img.height * scale)
@@ -31,5 +31,5 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
   img.close()
-  return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error('照片打不开')), 'image/jpeg', 0.8))
+  return new Promise((ok, fail) => canvas.toBlob(b => b ? ok(b) : fail(new Error('照片打不开')), 'image/jpeg', quality))
 }

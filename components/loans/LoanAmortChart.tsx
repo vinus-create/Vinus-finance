@@ -33,7 +33,7 @@ function downsample(rows: ChartPoint[], step: number): ChartPoint[] {
 }
 
 export default function LoanAmortChart({ loan }: Props) {
-  const { t, lang } = useLang()
+  const { lang } = useLang()
   const [open, setOpen] = useState(false)
 
   const rows = useMemo(() => {

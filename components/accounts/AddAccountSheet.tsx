@@ -55,13 +55,11 @@ export default function AddAccountSheet({ open, onOpenChange, account }: Props) 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState(account ? toForm(account) : blank())
-  const [showInstitutions, setShowInstitutions] = useState(false)
   const [autoRemind, setAutoRemind] = useState(false)
 
   useEffect(() => {
     if (open) {
       setForm(account ? toForm(account) : blank())
-      setShowInstitutions(false)
       setAutoRemind(false)
     }
   }, [open, account])

@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { getFlashModel } from '@/lib/ai/gemini'
+import { askGemini } from '@/lib/ai/gemini'
+import { ANSWER_IN } from '@/lib/ai/prompts'
+import { aiAllowed } from '@/lib/ai/limit'
+import { getServerTranslations } from '@/lib/i18n/server'
 import { selectAll } from '@/lib/utils/select-all'
 import { todayMY } from '@/lib/utils/date'
 import { netWorth as worthOf, flow } from '@/lib/utils/money'
@@ -20,6 +23,7 @@ export async function POST() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!(await aiAllowed(user.id))) return NextResponse.json({ error: (await getServerTranslations()).L('今天用 AI 的次数太多了，请明天再试') }, { status: 429 })
 
   // Fetch all needed data in parallel
   const since6m = new Date()
@@ -27,7 +31,7 @@ export async function POST() {
   const since6mStr = since6m.toISOString().slice(0, 10)
 
   const [profileRes, txnsRes, accountsRes, loansRes, goalsRes, epfRes, assetsRes] = await Promise.all([
-    supabase.from('profiles').select('full_name, date_of_birth').eq('id', user.id).single(),
+    supabase.from('profiles').select('state, date_of_birth').eq('id', user.id).single(),
     // every row of the window (was .limit(500): once 6 months passed 500 rows the
     // oldest months were silently dropped and the averages came out too low)
     selectAll<{ type: string; amount: number; expense_category: string | null; income_category: string | null; transaction_date: string; ledger: string }>((f, t) => supabase.from('transactions')
@@ -51,7 +55,6 @@ export async function POST() {
   const epfBalance = epfAccounts.length > 0 ? epfAccounts.reduce((s, a) => s + Number(a.balance), 0) : Number(epfRes.data?.shares ?? 0)
 
   const dob = (profile as { date_of_birth?: string | null } | null)?.date_of_birth
-  const name = profile?.full_name ?? '用户'
   const age = dob ? calcAge(dob) : null
 
   // ── Financial calculations ──────────────────────────────────
@@ -95,12 +98,12 @@ export async function POST() {
   const totalGoalTarget = activeGoals.reduce((s, g) => s + Number(g.target_amount), 0)
   const totalGoalSaved = activeGoals.reduce((s, g) => s + Number(g.current_amount), 0)
 
-  const prompt = `你是一位持证马来西亚认证财务规划师（CFP），请根据以下真实财务数据，用简体中文写一份约600字的个人财务健康评估报告。
+  const { lang } = await getServerTranslations()
+  const prompt = `你是马来西亚个人理财助手（不是持牌理财顾问，不要自称是）。请根据以下真实财务数据，写一份约600字的个人财务健康评估报告。${ANSWER_IN[lang]}
 
 用户财务数据：
-- 姓名：${name}
 - 年龄：${age !== null ? `${age} 岁` : '未填写'}
-- 地区：马来西亚槟城（Penang）
+- 地区：${profile?.state ? `马来西亚 ${profile.state}` : '马来西亚'}
 - 过去6个月平均月收入：RM ${avgMonthlyIncome.toFixed(0)}
 - 过去6个月平均月支出：RM ${avgMonthlyExpense.toFixed(0)}
 - 储蓄率：${savingsRate}%（月均储蓄 RM ${Math.max(0, avgMonthlyIncome - avgMonthlyExpense).toFixed(0)}）
@@ -135,12 +138,7 @@ ${savingsRate}% 的储蓄率是否健康？（理想目标：20-30%）给出具�
 语气要直接、诚实但鼓励，避免说废话，结合马来西亚本地实际情况。`
 
   try {
-    const model = await getFlashModel()
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'text/plain', temperature: 0.7 },
-    })
-    const analysis = result.response.text().trim()
+    const analysis = (await askGemini(prompt, { json: false, temperature: 0.7 })).trim()
     return NextResponse.json({
       success: true,
       analysis,

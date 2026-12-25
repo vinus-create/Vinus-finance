@@ -10,6 +10,8 @@ import { sendReminderEmail } from '@/lib/notifications/email'
 import { tg, type TgButton } from '@/lib/notifications/telegram'
 import { duesToMention, staleAccounts, dailyMessage, dailyText, paidButton, msgLang, STALE_DAYS } from '@/lib/notifications/daily'
 import { todayMY } from '@/lib/utils/date'
+import { getAppConfig } from '@/lib/admin/config'
+import { alertOwner } from '@/lib/notifications/alert'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -35,7 +37,10 @@ export async function GET(req: NextRequest) {
     supabase.from('transactions').select('user_id, account_name').gte('transaction_date', limit).limit(1000),
   ])
   const failed = reminders.error ?? accounts.error ?? profiles.error ?? recent.error
-  if (failed) return NextResponse.json({ error: failed.message }, { status: 500 })
+  if (failed) {
+    await alertOwner('08:00 reminders', failed.message)
+    return NextResponse.json({ error: failed.message }, { status: 500 })
+  }
   const used = new Set((recent.data ?? []).map(r => `${r.user_id}|${r.account_name}`))
 
   let telegram = 0, pushed = 0, emailed = 0
@@ -89,7 +94,12 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // The backup runs on the PC at home (scripts/backup.mjs). This is the side that notices when it stops.
+  const backupAge = Math.floor((Date.now() - Date.parse(await getAppConfig('backup_last_ok') || '2026-12-25')) / 86_400_000)
+  if (!dry && (backupAge === 3 || (backupAge > 3 && backupAge % 7 === 0))) await alertOwner('Backup', `last good copy is ${backupAge} days old; is the PC on? See vinus-finance-backups/auto/last-run.txt`)
+  if (errors.length) await alertOwner('08:00 reminders', errors.join('; '))
+
   return NextResponse.json(dry
-    ? { dry: true, today, plan }
+    ? { dry: true, today, plan, backupAge }
     : { success: errors.length === 0, telegram, pushed, emailed, errors: errors.length ? errors : undefined, checkedAt: new Date().toISOString() })
 }

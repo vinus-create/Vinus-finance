@@ -205,9 +205,9 @@ export const ms: Translations = {
   parser_pdf_hint: 'Semua transaksi dalam penyata akan diekstrak secara automatik',
   parser_pdf_select: 'Pilih fail (PDF / Imej)',
   parser_pdf_camera: 'Ambil Gambar',
-  parser_pdf_max: 'PDF, JPG, PNG · Maks 20 MB',
+  parser_pdf_max: 'PDF (maks 4.4 MB), JPG, PNG',
   parser_pdf_err_type: 'Sila pilih fail PDF atau imej (JPG / PNG)',
-  parser_pdf_err_size: 'Fail terlalu besar (maks 20 MB)',
+  parser_pdf_err_size: 'PDF ini terlalu besar (maks 4.4 MB). Ambil gambar, atau muat turun versi kecil dari bank',
   // ── TransactionPreview ───────────────────────
   preview_detected: 'transaksi dikesan',
   preview_save: 'Simpan Transaksi',
@@ -326,7 +326,7 @@ export const ms: Translations = {
   tax_disclaimer: '* Anggaran sahaja. Rujuk laman web LHDN untuk pengiraan tepat.',
   // ── Receipt Parser ────────────────────────────
   parser_receipt_select: 'Ambil gambar atau pilih fail',
-  parser_receipt_formats: 'JPEG, PNG, WebP — maks 20 MB',
+  parser_receipt_formats: 'JPEG, PNG, WebP · gambar besar dikecilkan',
   parser_receipt_err_type: 'Format tidak disokong. Sila pilih JPEG, PNG atau WebP.',
   parser_analyse_receipt: '🔍 Analisa Resit',
   parser_analysing_receipt: '⏳ Menganalisa resit...',

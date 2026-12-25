@@ -11,25 +11,25 @@ import TaxEstimator from './TaxEstimator'
 import TaxPayments from './TaxPayments'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { ic } from '@/components/ui/icon'
-
-interface Relief {
-  category: string
-  claimed_amount: number
-}
+import { getReliefI18n } from '@/lib/utils/tax-relief-i18n'
+import type { ReliefRow } from '@/lib/utils/tax-auto'
 
 interface Props {
   year: number
   maxYear: number
   taxForm: 'BE' | 'B'
-  reliefs: Relief[]
+  reliefs: ReliefRow[]
+  suggestions: Array<{ category: string; amount: number; count: number }>
   children: React.ReactNode
   totalRelief: number
 }
 
-export default function TaxClient({ year, maxYear, taxForm, reliefs, children, totalRelief }: Props) {
+export default function TaxClient({ year, maxYear, taxForm, reliefs, suggestions, children, totalRelief }: Props) {
   const router = useRouter()
-  const { t } = useLang()
+  const { t, lang, L } = useLang()
   const [addOpen, setAddOpen] = useState(false)
+  const [preset, setPreset] = useState<{ category: string; amount: number } | null>(null)
+  const openAdd = (p: typeof preset) => { setPreset(p); setAddOpen(true) }
   const [switchingForm, setSwitchingForm] = useState(false)
 
   function goYear(delta: number) {
@@ -119,7 +119,7 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, children, t
             <Button
               size="sm"
               className="bg-emerald-500 text-white hover:bg-emerald-600 h-8 text-xs shrink-0"
-              onClick={() => setAddOpen(true)}
+              onClick={() => openAdd(null)}
             >
               {t.tax_add_btn}
             </Button>
@@ -127,6 +127,25 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, children, t
 
           <TabsContent value="reliefs">
             {children}
+            {suggestions.length > 0 && (
+              <section className="mt-4">
+                <h2 className="text-sm font-semibold">{L('可能也能报税')}</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">{L('这些交易要看条件，点进去看能不能报')}</p>
+                <ul className="mt-2 divide-y divide-border rounded-2xl border border-border">
+                  {suggestions.map(s => (
+                    <li key={s.category}>
+                      <button onClick={() => openAdd(s)} className="w-full flex items-center justify-between gap-3 p-3 text-left min-h-11">
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">{ic(getReliefI18n(s.category, lang).label)}</span>
+                          <span className="block text-xs text-muted-foreground">{L('{n} 笔交易', { n: s.count })}</span>
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums shrink-0">RM {s.amount.toFixed(2)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {totalRelief > 0 && (
               <div className="mt-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-center">
                 <p className="text-xs text-muted-foreground">{t.tax_total_relief}</p>
@@ -148,6 +167,8 @@ export default function TaxClient({ year, maxYear, taxForm, reliefs, children, t
       </div>
 
       <AddReliefSheet
+        key={preset?.category ?? 'new'}   // a fresh form for each suggestion
+        preset={preset}
         open={addOpen}
         onOpenChange={setAddOpen}
         year={year}

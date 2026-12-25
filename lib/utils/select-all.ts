@@ -19,3 +19,17 @@ export async function selectAll<T>(
     if (!data || data.length < PAGE) return out
   }
 }
+
+/**
+ * Rows whose column is one of many values. The values travel in the address, so they go in portions.
+ * A failure throws: an empty answer would read as "nothing is there yet" and import everything again.
+ */
+export async function selectIn<T>(values: string[], query: (part: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const all = [...new Set(values)], out: T[] = []
+  for (let i = 0; i < all.length; i += 150) {
+    const { data, error } = await query(all.slice(i, i + 150))
+    if (error) throw new Error(error.message)
+    out.push(...(data ?? []))
+  }
+  return out
+}

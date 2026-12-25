@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { telegramWebhookSecret } from '@/lib/utils/webhook-auth'
 import { tg } from '@/lib/notifications/telegram'
+import { alertOwner } from '@/lib/notifications/alert'
 
 export const runtime = 'nodejs'
 
@@ -43,6 +44,7 @@ export async function GET(req: NextRequest) {
     const telegram = await secureTelegramWebhook().catch(() => 'failed')
     return NextResponse.json({ ok: true, telegram, pingedAt: new Date().toISOString() })
   } catch (err) {
+    await alertOwner('Keep-alive', err)
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : 'unknown' },
       { status: 500 },

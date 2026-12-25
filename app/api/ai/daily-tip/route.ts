@@ -1,18 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { getFlashModelText } from '@/lib/ai/gemini'
+import { askGemini } from '@/lib/ai/gemini'
+import { ANSWER_IN } from '@/lib/ai/prompts'
+import { getServerTranslations } from '@/lib/i18n/server'
+import { aiAllowed } from '@/lib/ai/limit'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { flow } from '@/lib/utils/money'
 
 export const maxDuration = 30
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   // Identity comes from the session, never from the URL: this route used to take
   // ?user_id= and read with the service-role client, so any logged-in user could
   // pull anyone's income/expense summary. The session client also keeps RLS on.
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ tip: null }, { status: 401 })
+  if (!user || !(await aiAllowed(user.id))) return NextResponse.json({ tip: null }, { status: user ? 429 : 401 })
   const userId = user.id
 
   try {
@@ -89,29 +92,26 @@ export async function GET(request: NextRequest) {
     ]
     const investor = FAMOUS_INVESTORS[Math.floor(Math.random() * FAMOUS_INVESTORS.length)]!
 
-    const model = await getFlashModelText()
-    const result = await model.generateContent(
-      `你是马来西亚个人理财助手 Vinus Finance。
+    const { lang } = await getServerTranslations()
+    const tip = cleanTip(await askGemini(
+      `你是马来西亚个人理财助手 Vinus Finance。${ANSWER_IN[lang]}
 
-今日特邀投资大师：${investor.name}（${investor.en}）
+今天参考的投资人：${investor.name}（${investor.en}）
 其投资哲学：${investor.style}
 
 请严格按以下格式回复（必须包含全部两个部分）：
 
 💡 [针对用户财务数据的具体建议，30-50字，结合用户实际数字]
 
-📖 "[${investor.name}的一句真实名言，中文]" —— ${investor.name}
-→ [一句话说明这句话与用户当前处境的直接关联，20-30字]
+📖 ${investor.name}：[用你自己的话说明他的一个理念，以及它和用户现在处境的关系，40字以内]
 
 规则：
-- 名言必须是${investor.name}真实说过的，不可虚构
+- 不要写成他的原话，不要用引号：没有核对过的名言不能当真
 - 💡 和 📖 两部分缺一不可
 - 直接输出，不要 JSON，不要代码块
 
 用户财务数据：
-${context}`
-    )
-    const tip = cleanTip(result.response.text())
+${context}`, { json: false, temperature: 0.7 }))
 
     return NextResponse.json({ tip }, {
       headers: { 'Cache-Control': 'no-store' },  // always fresh from AI

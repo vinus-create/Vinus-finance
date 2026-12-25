@@ -897,3 +897,98 @@ CREATE TRIGGER trg_update_account_balance
 -- handles transfer balances. Do not run app < 1.075 against this schema when
 -- recording transfers, or balances will double-count.
 -- ============================================================================
+
+
+-- ============================================================
+-- PART 3 — WHAT PRODUCTION GOT THROUGH ONE-OFF SQL (v1.088–v1.105)
+-- Copied back from the live database on 2026-12-25, so this repo alone can
+-- rebuild it: schema.sql, then migrations 002 to 005 in order.
+-- scripts/backup.mjs restores every backup into exactly that and fails when a
+-- table or column is missing here. Safe to run more than once.
+-- ============================================================
+
+-- Custom categories need free text; the enums stay for budgets (until 003)
+ALTER TABLE public.transactions
+  ALTER COLUMN expense_category TYPE TEXT USING expense_category::text,
+  ALTER COLUMN income_category  TYPE TEXT USING income_category::text,
+  ADD COLUMN IF NOT EXISTS transaction_time TIME;
+
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- AI model choice, alert receiver, time of the last good backup. Server only: RLS without a policy.
+CREATE TABLE IF NOT EXISTS public.app_config (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE public.app_config ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS public.api_usage (
+  day   DATE    NOT NULL,
+  tier  TEXT    NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, tier)
+);
+ALTER TABLE public.api_usage ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.increment_api_usage(p_tier TEXT) RETURNS VOID LANGUAGE sql AS $$
+  INSERT INTO public.api_usage (day, tier, count)
+  VALUES ((now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date, p_tier, 1)
+  ON CONFLICT (day, tier) DO UPDATE SET count = public.api_usage.count + 1
+$$;
+
+CREATE TABLE IF NOT EXISTS public.merchant_categories (
+  user_id      UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  merchant_key TEXT NOT NULL,
+  category     TEXT NOT NULL,
+  source       TEXT NOT NULL DEFAULT 'ai',
+  updated_at   TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (user_id, merchant_key)
+);
+
+CREATE TABLE IF NOT EXISTS public.category_rules (
+  id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  pattern     TEXT        NOT NULL,
+  category    TEXT        NOT NULL,
+  match_field TEXT        NOT NULL DEFAULT 'any',
+  priority    INTEGER     NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.custom_categories (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  slug       TEXT        NOT NULL,
+  label      TEXT        NOT NULL,
+  icon       TEXT        NOT NULL DEFAULT '🏷️',
+  kind       TEXT        NOT NULL DEFAULT 'expense',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (user_id, slug)
+);
+
+CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  endpoint   TEXT        NOT NULL UNIQUE,
+  p256dh     TEXT        NOT NULL,
+  auth       TEXT        NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.telegram_link_tokens (
+  token      UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '15 minutes'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['merchant_categories','category_rules','custom_categories','push_subscriptions','telegram_link_tokens'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'own_rows_' || t, t);
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id)', 'own_rows_' || t, t);
+  END LOOP;
+END $$;

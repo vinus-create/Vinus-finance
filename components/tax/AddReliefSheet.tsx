@@ -11,13 +11,16 @@ import { RELIEF_META } from '@/lib/utils/tax-calc'
 import { RELIEF_GROUPS, getReliefI18n } from '@/lib/utils/tax-relief-i18n'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { Icon, ic } from '@/components/ui/icon'
+import type { ReliefRow } from '@/lib/utils/tax-auto'
 
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   year: number
   taxForm: 'BE' | 'B'
-  existing: { category: string; claimed_amount: number }[]
+  existing: ReliefRow[]
+  /** opened from a suggestion: this relief, with this amount filled in */
+  preset?: { category: string; amount: number } | null
 }
 
 const GROUP_KEY_MAP: Record<string, keyof import('@/lib/i18n').Translations> = {
@@ -30,20 +33,27 @@ const GROUP_KEY_MAP: Record<string, keyof import('@/lib/i18n').Translations> = {
   housing:    'relief_group_housing',
 }
 
-export default function AddReliefSheet({ open, onOpenChange, year, taxForm, existing }: Props) {
+export default function AddReliefSheet({ open, onOpenChange, year, taxForm, existing, preset }: Props) {
   const router = useRouter()
-  const { t, lang } = useLang()
+  const { t, lang, L } = useLang()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [category, setCategory] = useState('')
-  const [amount, setAmount] = useState('')
+  const [category, setCategory] = useState(preset?.category ?? '')
+  const [amount, setAmount] = useState(preset ? String(preset.amount) : '')
 
-  const existingMap = Object.fromEntries(existing.map(e => [e.category, e.claimed_amount]))
-  const capMap = Object.fromEntries(RELIEF_META.map(r => [r.category, r.cap]))
+  const existingMap = Object.fromEntries(existing.map(e => [e.category, e]))
+  const capMap = Object.fromEntries(RELIEF_META.filter(r => year >= (r.since ?? 0)).map(r => [r.category, r.cap]))
 
   const selectedCap = category ? capMap[category] ?? null : null
-  const alreadyClaimed = category ? (existingMap[category] ?? 0) : 0
-  const remaining = selectedCap != null ? selectedCap - alreadyClaimed : null
+  const auto = category ? existingMap[category]?.auto ?? null : null
+  // the amount typed here replaces the one typed before, so only the automatic part is already used up
+  const remaining = selectedCap != null ? Math.max(0, selectedCap - (auto?.amount ?? 0)) : null
+
+  function choose(cat: string) {
+    setCategory(cat)
+    const typed = existingMap[cat]?.manual
+    setAmount(typed ? String(typed) : '')
+  }
 
   async function handleSave() {
     const amt = parseFloat(amount)
@@ -65,9 +75,11 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
           category,
           claimed_amount: amt,
           max_allowed: selectedCap ?? null,
+          linked_transaction_ids: null,   // from now on this row is only what was typed
+          description: null,
         }, { onConflict: 'user_id,assessment_year,category' })
 
-      if (upsertError) throw new Error(upsertError.message)
+      if (upsertError) throw new Error(/enum/.test(upsertError.message) ? L('这一项是新的，要先在 Supabase 执行资料库更新 005') : upsertError.message)
       setCategory('')
       setAmount('')
       onOpenChange(false)
@@ -87,17 +99,16 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
         </SheetHeader>
         <div className="px-4 pb-6 mt-3 space-y-4">
 
-          {/* Grouped category picker */}
-          <div className="space-y-2">
+          {/* Grouped category picker; a suggestion already knows its relief */}
+          {!preset && <div className="space-y-2">
             <Label className="text-xs">{t.form_relief_type}</Label>
             <div className="space-y-3 max-h-[52vh] overflow-y-auto pr-0.5">
               {RELIEF_GROUPS.map(group => {
                 const groupLabel = t[GROUP_KEY_MAP[group.groupKey] as keyof typeof t] as string
-                const items = group.categories.map(cat => {
+                const items = group.categories.filter(cat => cat in capMap).map(cat => {
                   const i18n = getReliefI18n(cat, lang)
                   const cap = capMap[cat] ?? null
-                  const claimed = existingMap[cat] ?? 0
-                  const isFull = cap != null && claimed >= cap
+                  const isFull = cap != null && (existingMap[cat]?.claimed_amount ?? 0) >= cap && !existingMap[cat]?.manual
                   return { cat, i18n, cap, isFull }
                 })
 
@@ -110,7 +121,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
                       {items.map(({ cat, i18n, cap, isFull }) => (
                         <button
                           key={cat}
-                          onClick={() => !isFull && setCategory(cat)}
+                          onClick={() => !isFull && choose(cat)}
                           disabled={isFull}
                           className={`w-full p-2.5 rounded-xl text-left border transition-colors text-sm ${
                             category === cat
@@ -138,7 +149,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
                 )
               })}
             </div>
-          </div>
+          </div>}
 
           {/* Selected category: official details + amount input */}
           {category && (() => {
@@ -162,6 +173,7 @@ export default function AddReliefSheet({ open, onOpenChange, year, taxForm, exis
 
                 {/* Amount input */}
                 <div className="space-y-1.5">
+                  {auto && <p className="text-xs text-muted-foreground">{L('交易里已经自动算了 {n} 笔，共 RM {amount}。这里只填另外的。', { n: auto.count, amount: auto.amount.toFixed(2) })}</p>}
                   <Label className="text-xs">
                     {t.form_claim_amount}
                     {remaining != null && (

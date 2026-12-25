@@ -205,9 +205,9 @@ export const zh: Translations = {
   parser_pdf_hint: '对账单中的所有交易将自动提取',
   parser_pdf_select: '选择文件 (PDF / 图片)',
   parser_pdf_camera: '拍照',
-  parser_pdf_max: 'PDF、JPG、PNG · 最大 20 MB',
+  parser_pdf_max: 'PDF（最大 4.4 MB）、JPG、PNG',
   parser_pdf_err_type: '请选择 PDF 或图片文件（JPG / PNG）',
-  parser_pdf_err_size: '文件太大（最大 20 MB）',
+  parser_pdf_err_size: '这个 PDF 太大（最大 4.4 MB）。可以改用拍照，或在银行网站下载较小的版本',
   // ── TransactionPreview ───────────────────────
   preview_detected: '笔交易已检测',
   preview_save: '保存交易',
@@ -326,7 +326,7 @@ export const zh: Translations = {
   tax_disclaimer: '* 仅供估算，精确计算请参考LHDN官网。',
   // ── Receipt Parser ────────────────────────────
   parser_receipt_select: '拍照或选择文件',
-  parser_receipt_formats: 'JPEG、PNG、WebP — 最大 20 MB',
+  parser_receipt_formats: 'JPEG、PNG、WebP · 大照片会自动缩小',
   parser_receipt_err_type: '不支持的格式，请选择 JPEG、PNG 或 WebP。',
   parser_analyse_receipt: '🔍 分析收据',
   parser_analysing_receipt: '⏳ 分析收据中...',

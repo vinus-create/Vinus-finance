@@ -1,22 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getFlashModel } from '@/lib/ai/gemini'
+import { createClient } from '@/lib/supabase/server'
+import { askGemini } from '@/lib/ai/gemini'
+import { ANSWER_IN } from '@/lib/ai/prompts'
+import { aiAllowed } from '@/lib/ai/limit'
+import { getServerTranslations } from '@/lib/i18n/server'
 
 export const maxDuration = 30
 
 export async function POST(request: NextRequest) {
+  const { data: { user } } = await (await createClient()).auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!(await aiAllowed(user.id))) return NextResponse.json({ error: (await getServerTranslations()).L('今天用 AI 的次数太多了，请明天再试') }, { status: 429 })
+
   try {
     const { base64, mimeType } = await request.json()
     if (!base64) return NextResponse.json({ error: 'No image' }, { status: 400 })
 
-    const model = await getFlashModel()
-    const result = await model.generateContent([
+    const { lang } = await getServerTranslations()
+    const analysis = (await askGemini([
       {
         inlineData: {
           data: base64,
           mimeType: mimeType ?? 'image/jpeg',
         },
       },
-      `你是马来西亚收据分析助手。请分析这张收据/账单，用中文输出以下内容：
+      { text: `你是马来西亚收据分析助手。请分析这张收据/账单，输出以下内容。${ANSWER_IN[lang]}
 
 **商家名称：** [商家名]
 **日期：** [日期，格式 YYYY-MM-DD，没有就写未知]
@@ -32,10 +40,9 @@ export async function POST(request: NextRequest) {
 **AI 点评：** [1-2句话，简短评价这笔消费是否合理，马来西亚口语风格]
 
 如果图片不是收据或无法识别，请直接说「无法识别此图片，请确保上传清晰的收据照片」。
-直接输出内容，不要 JSON，不要代码块。`,
-    ])
+直接输出内容，不要 JSON，不要代码块。` },
+    ], { json: false })).trim()
 
-    const analysis = result.response.text().trim()
     return NextResponse.json({ analysis }, {
       headers: { 'Cache-Control': 'no-store' },
     })

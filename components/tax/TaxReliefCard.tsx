@@ -8,16 +8,16 @@ import { createClient } from '@/lib/supabase/client'
 import { RELIEF_MAP } from '@/lib/utils/tax-calc'
 import { getReliefI18n } from '@/lib/utils/tax-relief-i18n'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import type { ReliefRow } from '@/lib/utils/tax-auto'
 
 interface Props {
-  category: string
-  claimedAmount: number
+  relief: ReliefRow
   year: number
 }
 
-export default function TaxReliefCard({ category, claimedAmount, year }: Props) {
+export default function TaxReliefCard({ relief: { category, claimed_amount: claimedAmount, manual, auto }, year }: Props) {
   const router = useRouter()
-  const { t, lang } = useLang()
+  const { t, lang, L } = useLang()
   const [confirmDel, setConfirmDel] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
@@ -60,6 +60,7 @@ export default function TaxReliefCard({ category, claimedAmount, year }: Props) 
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">{i18n.label}</p>
             <p className="text-xs text-muted-foreground">{i18n.desc}</p>
+            {auto && <p className="text-xs text-muted-foreground mt-1">{L('自动算：{n} 笔交易 RM {amount}', { n: auto.count, amount: auto.amount.toFixed(2) })}{manual > 0 && ` · ${L('自己填：RM {amount}', { amount: manual.toFixed(2) })}`}</p>}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <div className="text-right">
@@ -70,8 +71,8 @@ export default function TaxReliefCard({ category, claimedAmount, year }: Props) 
                 <p className="text-xs text-muted-foreground">/ RM {cap.toLocaleString()}</p>
               )}
             </div>
-            {/* Delete */}
-            {confirmDel ? (
+            {/* Only the typed part can be removed; the rest follows the transactions */}
+            {manual > 0 && (confirmDel ? (
               <div className="flex flex-col gap-1">
                 <button
                   onClick={handleDelete}
@@ -97,7 +98,7 @@ export default function TaxReliefCard({ category, claimedAmount, year }: Props) 
                   <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>
                 </svg>
               </button>
-            )}
+            ))}
           </div>
         </div>
         {cap != null && (

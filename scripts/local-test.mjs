@@ -7,41 +7,13 @@
 // ponytail: enough PostgREST for this app's queries; use `supabase start` if Docker ever gets installed
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { PGlite } from '@electric-sql/pglite'
-import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
+import { freshDb } from '../supabase/fresh-db.mjs'
 
-const DB_PORT = 54321, APP_PORT = 3100
+const DB_PORT = Number(process.env.LOCAL_DB_PORT ?? 54321), APP_PORT = 3100
 const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'demo@localhost.test', password: 'demo-local-only' }
 const SERVICE = 'local-service-role', ANON = 'local-anon'
-const sql = f => readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8')
 
-const db = new PGlite({ extensions: { uuid_ossp } })
-await db.exec(`
-  CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-  CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}');
-  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.uid', true), '')::uuid $$;
-  GRANT USAGE ON SCHEMA public, auth TO anon, authenticated, service_role;
-  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;`)
-await db.exec(sql('schema.sql'))
-// Tables and columns that production got through one-off SQL (v1.088–v1.105)
-await db.exec(`
-  ALTER TABLE transactions ALTER COLUMN expense_category TYPE text USING expense_category::text, ALTER COLUMN income_category TYPE text USING income_category::text,
-    ADD COLUMN IF NOT EXISTS transaction_time time;
-  ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_suspended boolean NOT NULL DEFAULT false;
-  ALTER TABLE monthly_bills ADD COLUMN IF NOT EXISTS frequency_months int DEFAULT 1, ADD COLUMN IF NOT EXISTS auto_deduct_account text;
-  CREATE TABLE IF NOT EXISTS app_config (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz DEFAULT now());
-  CREATE TABLE IF NOT EXISTS api_usage (day date, tier text, count int NOT NULL DEFAULT 0, PRIMARY KEY (day, tier));
-  CREATE OR REPLACE FUNCTION increment_api_usage(p_tier text) RETURNS void LANGUAGE sql AS $$
-    INSERT INTO public.api_usage VALUES ((now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date, p_tier, 1)
-    ON CONFLICT (day, tier) DO UPDATE SET count = public.api_usage.count + 1 $$;
-  CREATE TABLE IF NOT EXISTS merchant_categories (user_id uuid, merchant_key text, category text NOT NULL, source text NOT NULL DEFAULT 'ai', updated_at timestamptz DEFAULT now(), PRIMARY KEY (user_id, merchant_key));
-  CREATE TABLE IF NOT EXISTS category_rules (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, pattern text NOT NULL, category text NOT NULL, match_field text NOT NULL DEFAULT 'any', priority int NOT NULL DEFAULT 0, created_at timestamptz DEFAULT now());
-  CREATE TABLE IF NOT EXISTS custom_categories (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, slug text NOT NULL, label text NOT NULL, icon text NOT NULL DEFAULT '🏷️', kind text NOT NULL DEFAULT 'expense', created_at timestamptz DEFAULT now(), UNIQUE (user_id, slug));
-`)
-await db.exec(sql('migrations/002_integrity_and_security.sql'))
-if (!process.argv.includes('--without-003')) await db.exec(sql('migrations/003_net_worth_history.sql'))
-await db.exec('GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role')
+const db = await freshDb({ skip: process.argv.filter(a => a.startsWith('--without-')).map(a => a.slice(10)) })   // e.g. --without-005
 
 // ── fake data, dated relative to today ──
 const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
@@ -49,7 +21,6 @@ const q = v => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? 
 const put = (table, rows) => db.exec(rows.map(r => `INSERT INTO ${table} (user_id, ${Object.keys(r).join(', ')}) VALUES (${q(USER.id)}, ${Object.values(r).map(q).join(', ')});`).join('\n'))
 await db.exec(`INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES (${q(USER.id)}, ${q(USER.email)}, '{"full_name":"Tan Ah Kow"}');
   INSERT INTO profiles (id, full_name) VALUES (${q(USER.id)}, 'Tan Ah Kow') ON CONFLICT DO NOTHING;
-  ALTER TABLE profiles ADD COLUMN IF NOT EXISTS telegram_id bigint;
   UPDATE profiles SET onboarding_done = true, full_name = 'Tan Ah Kow', telegram_id = 4242;`)
 const tx = (d, type, amount, cat, merchant, account, ledger = 'personal', to = null) => ({
   type, amount, merchant_name: merchant, description: merchant, account_name: account, to_account_name: to, ledger, transaction_date: day(d),
@@ -85,6 +56,8 @@ await put('stock_holdings', [
   { ticker: '1155.KL', company_name: 'Bank shares', asset_type: 'stock', shares: 1000, avg_cost_price: 9.5, currency: 'MYR' }, { ticker: 'BTC-USD', company_name: 'Bitcoin', asset_type: 'crypto', shares: 0.01, avg_cost_price: 60000, currency: 'USD' }])
 await put('savings_goals', [{ name: '旅行', emoji: '✈️', color: '#10b981', target_amount: 5000, current_amount: 1800 }])
 await put('budgets', [{ period_year: Number(day(-93).slice(0, 4)), period_month: Number(day(-93).slice(5, 7)), expense_category: 'restaurant', budget_amount: 500 }])
+
+if (process.argv.includes('--empty')) await db.exec('TRUNCATE auth.users CASCADE')   // a new project, for the restore test
 
 // ── REST: query string → SQL ──
 const id = s => `"${s.replace(/"/g, '')}"`
@@ -148,6 +121,16 @@ async function rest(req, path, p, body) {
   })
 }
 
+// Stand-in for Gemini. Typed text: every "rm15 nasi lemak" in it becomes a row. A file: whatever JSON the test
+// wrote into it after %%ANSWER, so a test decides what the AI "read".
+function gemini(parts) {
+  const text = parts.map(p => p.text ?? '').join('\n'), file = parts.find(p => p.inlineData)
+  if (file) { const m = /%%ANSWER([\s\S]*)/.exec(Buffer.from(file.inlineData.data, 'base64').toString()); return m ? m[1] : '{"type":"expense","amount":0}' }
+  const typed = /into the JSON schema above:\n"([\s\S]*?)"\n/.exec(text)?.[1]
+  if (typed === undefined) return text.includes('JSON object mapping each merchant') ? '{}' : 'Local test answer.'
+  return JSON.stringify(typed.split(/[,;，]/).filter(s => /\d/.test(s)).map(s => ({ type: 'expense', amount: Number(/\d+(\.\d+)?/.exec(s)[0]), expense_category: 'restaurant', merchant_name: s.replace(/rm|[\d.]/gi, '').trim(), description: '', account_name: 'Cash', transaction_date: day(0) })))
+}
+
 const telegramLog = [], files = new Map()
 const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64')
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -165,6 +148,7 @@ http.createServer(async (req, res) => {
     'Access-Control-Expose-Headers': 'Content-Range', ...extra }).end(req.method === 'HEAD' ? '' : text)
   try {
     if (req.method === 'OPTIONS') return send(200)
+    if (/^\/v1beta\/models\/[\w.-]+:generateContent$/.test(url.pathname)) return send(200, JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: gemini(body.contents[0].parts) }] } }], usageMetadata: { promptTokenCount: 1, totalTokenCount: 2 } }))
     // stand-in for the Telegram Bot API: remembers what the bot said, GET /telegram-log shows it
     if (url.pathname === '/telegram-log') return send(200, JSON.stringify(telegramLog))
     if (url.pathname.startsWith('/botlocal/')) { telegramLog.push({ method: url.pathname.slice(10), ...body }); return send(200, '{"ok":true,"result":{"message_id":1,"file_path":"photo.jpg"}}') }
@@ -186,6 +170,7 @@ http.createServer(async (req, res) => {
       const ok = url.searchParams.get('grant_type') === 'refresh_token' || (body.email === USER.email && body.password === USER.password)
       return ok ? send(200, JSON.stringify({ access_token: TOKEN, token_type: 'bearer', expires_in: 7 * 86400, expires_at: exp, refresh_token: 'local', user })) : send(400, '{"error_code":"invalid_credentials","msg":"Invalid login credentials"}')
     }
+    if (url.pathname === '/auth/v1/admin/users' && req.method === 'POST') { await db.query('INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES ($1, $2, $3)', [body.id, body.email, body.user_metadata]); return send(200, '{}') }
     if (url.pathname.startsWith('/auth/')) return send(204)
     const r = await rest(req, url.pathname.replace('/rest/v1/', ''), url.searchParams, body)
     send(r.status, r.text, r.range ? { 'Content-Range': r.range } : {})
@@ -196,11 +181,11 @@ http.createServer(async (req, res) => {
 }).listen(DB_PORT, '127.0.0.1', () => console.log(`[local db] fake Supabase on 127.0.0.1:${DB_PORT}`))
 
 if (!process.argv.includes('--db-only')) {
-  const blank = Object.fromEntries(['GEMINI_API_KEY', 'TELEGRAM_BOT_TOKEN', 'WHATSAPP_TOKEN', 'WHATSAPP_APP_SECRET', 'RESEND_API_KEY', 'USAGE_INGEST_URL', 'USAGE_INGEST_KEY', 'VAPID_PRIVATE_KEY'].map(k => [k, '']))
+  const blank = Object.fromEntries(['TELEGRAM_BOT_TOKEN', 'WHATSAPP_TOKEN', 'WHATSAPP_APP_SECRET', 'RESEND_API_KEY', 'USAGE_INGEST_URL', 'USAGE_INGEST_KEY', 'VAPID_PRIVATE_KEY'].map(k => [k, '']))
   spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-p', String(APP_PORT)], {
     stdio: 'inherit',
     env: { ...process.env, ...blank, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${DB_PORT}`, NEXT_PUBLIC_SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
       ADMIN_USERNAME: 'ADMIN', ADMIN_PASSWORD: 'local-admin', ADMIN_SECRET: 'local', CRON_SECRET: 'local',
-      TELEGRAM_BOT_TOKEN: 'local', TELEGRAM_API_BASE: `http://127.0.0.1:${DB_PORT}` },
+      TELEGRAM_BOT_TOKEN: 'local', TELEGRAM_API_BASE: `http://127.0.0.1:${DB_PORT}`, GEMINI_API_KEY: 'local', GEMINI_API_BASE: `http://127.0.0.1:${DB_PORT}` },
   }).on('exit', c => process.exit(c ?? 0))
 }

@@ -1,14 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { buildWeeklyDigestPrompt } from '@/lib/ai/prompts'
-import { getFlashModel } from '@/lib/ai/gemini'
+import { ANSWER_IN, buildWeeklyDigestPrompt } from '@/lib/ai/prompts'
+import { askGemini } from '@/lib/ai/gemini'
+import { aiAllowed } from '@/lib/ai/limit'
+import { getServerTranslations } from '@/lib/i18n/server'
 import { flow } from '@/lib/utils/money'
 
 // POST /api/digest — generate AI spending roast for the last 7 days
-export async function POST(request: NextRequest) {
+export async function POST() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!(await aiAllowed(user.id))) return NextResponse.json({ error: (await getServerTranslations()).L('今天用 AI 的次数太多了，请明天再试') }, { status: 429 })
 
   // Fetch last 7 days of transactions
   const since = new Date()
@@ -37,15 +40,9 @@ export async function POST(request: NextRequest) {
   const topCategoryAmount = topEntry?.[1] ?? 0
 
   try {
-    const model = await getFlashModel()
-    // Override response mime type for plain text
-    const genModel = model
+    const { lang } = await getServerTranslations()
     const prompt = buildWeeklyDigestPrompt(transactions.slice(0, 100), totalIncome, totalExpense, topCategory, topCategoryAmount)
-    const result = await genModel.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'text/plain', temperature: 0.85 },
-    })
-    const digest = result.response.text().trim()
+    const digest = (await askGemini(`${prompt}\n${ANSWER_IN[lang]}`, { json: false, temperature: 0.85 })).trim()
     return NextResponse.json({ success: true, digest, stats: { totalIncome, totalExpense, txnCount: transactions.length } })
   } catch (err) {
     console.error('[digest]', err)

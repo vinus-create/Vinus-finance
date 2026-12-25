@@ -15,9 +15,9 @@ type ReliefGroup = {
 export const RELIEF_GROUPS: ReliefGroup[] = [
   { groupKey: 'individual', categories: ['individual_self', 'disabled_self'] },
   { groupKey: 'insurance',  categories: ['life_insurance_epf', 'epf_voluntary', 'medical_insurance', 'private_retirement', 'socso_voluntary'] },
-  { groupKey: 'medical',    categories: ['medical_expenses', 'serious_illness', 'mental_health', 'vaccination', 'complete_medical_exam'] },
+  { groupKey: 'medical',    categories: ['medical_expenses', 'serious_illness', 'dental', 'vaccination', 'complete_medical_exam', 'mental_health', 'disability_equipment'] },
   { groupKey: 'education',  categories: ['self_education', 'sspn'] },
-  { groupKey: 'lifestyle',  categories: ['lifestyle', 'lifestyle_additional', 'ev_charging'] },
+  { groupKey: 'lifestyle',  categories: ['lifestyle', 'lifestyle_additional', 'domestic_tourism', 'ev_charging'] },
   { groupKey: 'family',     categories: ['spouse', 'child_unmarried_18', 'child_student', 'child_disabled', 'breastfeeding', 'childcare_fees'] },
   { groupKey: 'housing',    categories: ['housing_loan_interest', 'zakat_fitrah'] },
 ]
@@ -37,7 +37,7 @@ const EN: Record<string, ReliefI18n> = {
     label: 'Self (Disabled / OKU)',
     desc: 'Additional relief for registered disabled individuals',
     details: [
-      'Additional RM 6,000 on top of the standard individual relief',
+      'Additional RM 7,000 on top of the standard individual relief',
       'Must be registered with Jabatan Kebajikan Masyarakat (JKM)',
       'Keep OKU card as supporting document',
     ],
@@ -47,7 +47,7 @@ const EN: Record<string, ReliefI18n> = {
     desc: 'Combined life insurance premium and EPF contributions — cap RM 7,000',
     details: [
       'Combined cap: RM 7,000 for life insurance premiums + EPF contributions',
-      'EPF portion (employer + employee): up to RM 4,000 within the cap',
+      'EPF: your own contributions only (not the employer\'s share), up to RM 4,000 within the cap',
       'Life insurance / takaful premium: up to RM 3,000 within the cap',
       'Includes Takaful contributions',
       'Keep annual EPF statement (KWSP) and insurance premium receipts',
@@ -71,7 +71,7 @@ const EN: Record<string, ReliefI18n> = {
       'Covers medical insurance and education insurance premiums',
       'Includes Takaful medical contributions',
       'For self, spouse, and children',
-      'Cap: RM 3,000 per year',
+      'Cap: RM 4,000 per year',
       'Keep annual premium payment receipts or Takaful certificates',
     ],
   },
@@ -96,7 +96,7 @@ const EN: Record<string, ReliefI18n> = {
     ],
   },
   medical_expenses: {
-    label: "Parents' Medical",
+    label: "Parents' & Grandparents' Medical",
     desc: 'Medical, treatment and care costs for parents',
     details: [
       'Covers medical, special needs and carer costs for parents',
@@ -123,7 +123,7 @@ const EN: Record<string, ReliefI18n> = {
     details: [
       'Covers psychiatric consultation, therapy, and counselling',
       'Must be conducted by a registered medical practitioner or psychologist',
-      'Cap: RM 1,000 per year',
+      'RM 1,000 per year, shared with the full medical examination',
       'Keep receipts from registered practitioners',
     ],
   },
@@ -133,7 +133,7 @@ const EN: Record<string, ReliefI18n> = {
     details: [
       'All recognised vaccines (e.g. flu, pneumococcal, HPV)',
       'For self, spouse, and children',
-      'Shared RM 1,000 cap with Complete Medical Examination',
+      'Cap: RM 1,000 per year, inside the RM 10,000 medical limit',
       'Keep vaccination receipts or clinic invoices',
     ],
   },
@@ -143,8 +143,38 @@ const EN: Record<string, ReliefI18n> = {
     details: [
       'Covers comprehensive medical check-up packages',
       'Must be done at a registered clinic or hospital',
-      'Shared RM 1,000 cap with Vaccination relief',
+      'RM 1,000 per year, shared with Mental Health and disease screening tests',
       'Keep medical examination receipts',
+    ],
+  },
+  dental: {
+    label: 'Dental',
+    desc: 'Dental check-ups and treatment for self, spouse and children',
+    details: [
+      'For self, spouse and children',
+      'Cap: RM 1,000 per year, inside the RM 10,000 medical limit',
+      'Keep the clinic receipts',
+    ],
+  },
+  disability_equipment: {
+    label: 'Equipment for the disabled',
+    desc: 'Basic support equipment for a disabled self, spouse, child or parent',
+    details: [
+      'For example a wheelchair, hearing aid, artificial limb or dialysis machine',
+      'The person must be registered with JKM (OKU)',
+      'Cap: RM 6,000 per year',
+      'Keep the purchase receipts',
+    ],
+  },
+  domestic_tourism: {
+    label: 'Domestic tourism',
+    desc: 'Entrance fees to tourist attractions and arts or cultural programmes in Malaysia',
+    details: [
+      'New from YA 2026',
+      'Entrance fees to tourist centres in Malaysia',
+      'Tickets for cultural and arts programmes',
+      'Cap: RM 1,000 per year',
+      'Keep the tickets or receipts',
     ],
   },
   self_education: {
@@ -153,7 +183,7 @@ const EN: Record<string, ReliefI18n> = {
     details: [
       'Diploma, degree, or postgraduate studies at recognised institutions',
       'Professional qualifications: accounting, law, technical, Islamic finance',
-      'Vocational and skills training courses',
+      'Skills enhancement or self-development courses: up to RM 2,000 within the cap',
       'Cap: RM 7,000 per year',
       'Keep tuition fee receipts and enrolment letters',
       'Must be at institutions recognised by Malaysian government',
@@ -172,13 +202,13 @@ const EN: Record<string, ReliefI18n> = {
   },
   lifestyle: {
     label: 'Lifestyle',
-    desc: 'Books, internet, sports equipment, PC/smartphone — cap RM 2,500',
+    desc: 'Books, internet, PC, smartphone, courses — cap RM 2,500',
     details: [
       'Books, journals, and magazines (print or digital)',
       'Monthly internet subscription (personal use)',
       'Personal computer, laptop, smartphone, or tablet',
-      'Sports equipment (non-motorised)',
-      'Gym membership fees',
+      'Skills or self-development courses',
+      'Sports equipment and gym fees do not count here: use the sports relief (RM 1,000)',
       'Cap: RM 2,500 per year',
       'Keep receipts for all purchases',
     ],
@@ -198,7 +228,7 @@ const EN: Record<string, ReliefI18n> = {
     desc: 'Installation of electric vehicle home charging equipment',
     details: [
       'Costs for purchasing and installing EV charging equipment at home',
-      'For personal EV charging use only (not commercial)',
+      'Also: a food-waste composting machine for the home (once every 3 years); a food-waste shredder and CCTV from YA 2026 (once every 2 years)',
       'Includes: charger unit, installation labour, wiring upgrades',
       'Cap: RM 2,500 per year',
       'Keep purchase invoice and installation certificate',
@@ -241,7 +271,7 @@ const EN: Record<string, ReliefI18n> = {
     desc: 'Relief for disabled child registered with JKM',
     details: [
       'Child must be registered with JKM (OKU status)',
-      'Cap: RM 6,000',
+      'Cap: RM 8,000',
       'Additional RM 8,000 if the disabled child is also pursuing tertiary education',
       'Keep OKU registration card and birth certificate',
     ],
@@ -252,7 +282,7 @@ const EN: Record<string, ReliefI18n> = {
     details: [
       'Covers breast pumps, milk storage bags, bottles, and related accessories',
       'Child must be 2 years old or below during the assessment year',
-      'Cap: RM 1,000 per year',
+      'Cap: RM 1,000, once every 2 years',
       'Keep purchase receipts showing the product name',
     ],
   },
@@ -269,13 +299,14 @@ const EN: Record<string, ReliefI18n> = {
   },
   housing_loan_interest: {
     label: 'Housing Loan Interest',
-    desc: 'Interest paid on first home loan — property must be rented out',
+    desc: 'Interest on the loan for your first home, bought from 2025 to 2027',
     details: [
-      'Interest paid on housing loan for the FIRST residential property only',
-      'The property must be rented out during the assessment year',
-      'Cap: RM 10,000 per year',
-      'Available for YA 2018–2025',
-      'Keep bank loan statement showing interest breakdown and tenancy agreement',
+      'Interest on the loan for your FIRST home only',
+      'Sale and purchase agreement signed from 1 January 2025 to 31 December 2027',
+      'The home must not earn income: it cannot be rented out',
+      'Cap: RM 7,000 per year (price up to RM 500,000) or RM 5,000 (above RM 500,000 up to RM 750,000)',
+      'For 3 years in a row, from the first year interest is paid',
+      'Keep the bank loan statement showing the interest and the agreement',
     ],
   },
   zakat_fitrah: {
@@ -306,7 +337,7 @@ const MS: Record<string, ReliefI18n> = {
     label: 'OKU Diri Sendiri',
     desc: 'Pelepasan tambahan untuk individu OKU berdaftar',
     details: [
-      'Pelepasan tambahan RM 6,000 di atas pelepasan individu biasa',
+      'Pelepasan tambahan RM 7,000 di atas pelepasan individu biasa',
       'Mesti berdaftar dengan Jabatan Kebajikan Masyarakat (JKM)',
       'Simpan kad OKU sebagai dokumen sokongan',
     ],
@@ -316,7 +347,7 @@ const MS: Record<string, ReliefI18n> = {
     desc: 'Gabungan premium insurans hayat dan caruman KWSP — had RM 7,000',
     details: [
       'Had gabungan: RM 7,000 untuk premium insurans hayat + caruman KWSP',
-      'Bahagian KWSP (majikan + pekerja): sehingga RM 4,000 dalam had gabungan',
+      'KWSP: caruman anda sendiri sahaja (bukan bahagian majikan), sehingga RM 4,000 dalam had gabungan',
       'Premium insurans hayat / takaful: sehingga RM 3,000 dalam had gabungan',
       'Termasuk sumbangan Takaful',
       'Simpan penyata KWSP tahunan dan resit premium insurans',
@@ -340,7 +371,7 @@ const MS: Record<string, ReliefI18n> = {
       'Merangkumi premium insurans perubatan dan insurans pendidikan',
       'Termasuk sumbangan Takaful perubatan',
       'Untuk diri sendiri, pasangan, dan anak-anak',
-      'Had: RM 3,000 setahun',
+      'Had: RM 4,000 setahun',
       'Simpan resit pembayaran premium tahunan atau sijil Takaful',
     ],
   },
@@ -365,7 +396,7 @@ const MS: Record<string, ReliefI18n> = {
     ],
   },
   medical_expenses: {
-    label: 'Perubatan Ibu Bapa',
+    label: 'Perubatan Ibu Bapa & Datuk Nenek',
     desc: 'Kos perubatan, rawatan dan penjagaan ibu bapa',
     details: [
       'Merangkumi kos perubatan, keperluan khas dan penjaga untuk ibu bapa',
@@ -392,7 +423,7 @@ const MS: Record<string, ReliefI18n> = {
     details: [
       'Merangkumi konsultasi psikiatri, terapi, dan kaunseling',
       'Mesti dijalankan oleh pengamal perubatan atau ahli psikologi berdaftar',
-      'Had: RM 1,000 setahun',
+      'RM 1,000 setahun, dikongsi dengan pemeriksaan perubatan penuh',
       'Simpan resit daripada pengamal berdaftar',
     ],
   },
@@ -402,7 +433,7 @@ const MS: Record<string, ReliefI18n> = {
     details: [
       'Semua vaksin yang diiktiraf (contoh: selesema, pneumokokus, HPV)',
       'Untuk diri sendiri, pasangan, dan anak-anak',
-      'Had RM 1,000 dikongsi dengan Pemeriksaan Perubatan Penuh',
+      'Had: RM 1,000 setahun, dalam had perubatan RM 10,000',
       'Simpan resit vaksinasi atau invois klinik',
     ],
   },
@@ -412,8 +443,38 @@ const MS: Record<string, ReliefI18n> = {
     details: [
       'Merangkumi pakej pemeriksaan kesihatan menyeluruh',
       'Mesti dilakukan di klinik atau hospital berdaftar',
-      'Had RM 1,000 dikongsi dengan pelepasan Vaksinasi',
+      'RM 1,000 setahun, dikongsi dengan Kesihatan Mental dan ujian saringan penyakit',
       'Simpan resit pemeriksaan perubatan',
+    ],
+  },
+  dental: {
+    label: 'Pergigian',
+    desc: 'Pemeriksaan dan rawatan gigi untuk diri, pasangan dan anak',
+    details: [
+      'Untuk diri sendiri, pasangan dan anak',
+      'Had: RM 1,000 setahun, dalam had perubatan RM 10,000',
+      'Simpan resit klinik',
+    ],
+  },
+  disability_equipment: {
+    label: 'Peralatan OKU',
+    desc: 'Peralatan sokongan asas untuk diri, pasangan, anak atau ibu bapa OKU',
+    details: [
+      'Contoh: kerusi roda, alat bantu dengar, anggota palsu atau mesin dialisis',
+      'Orang itu mesti berdaftar dengan JKM (OKU)',
+      'Had: RM 6,000 setahun',
+      'Simpan resit pembelian',
+    ],
+  },
+  domestic_tourism: {
+    label: 'Pelancongan domestik',
+    desc: 'Bayaran masuk ke pusat pelancongan dan program seni atau budaya di Malaysia',
+    details: [
+      'Baharu mulai TT 2026',
+      'Bayaran masuk ke pusat pelancongan di Malaysia',
+      'Tiket program budaya dan seni',
+      'Had: RM 1,000 setahun',
+      'Simpan tiket atau resit',
     ],
   },
   self_education: {
@@ -422,7 +483,7 @@ const MS: Record<string, ReliefI18n> = {
     details: [
       'Diploma, ijazah, atau pengajian pascasiswazah di institusi yang diiktiraf',
       'Kelayakan profesional: perakaunan, undang-undang, teknikal, kewangan Islam',
-      'Kursus latihan vokasional dan kemahiran',
+      'Kursus peningkatan kemahiran atau pembangunan diri: sehingga RM 2,000 dalam had ini',
       'Had: RM 7,000 setahun',
       'Simpan resit yuran pengajian dan surat pendaftaran',
       'Mesti di institusi yang diiktiraf kerajaan Malaysia',
@@ -441,13 +502,13 @@ const MS: Record<string, ReliefI18n> = {
   },
   lifestyle: {
     label: 'Gaya Hidup',
-    desc: 'Buku, internet, peralatan sukan, komputer/telefon — had RM 2,500',
+    desc: 'Buku, internet, komputer, telefon, kursus — had RM 2,500',
     details: [
       'Buku, jurnal, dan majalah (bercetak atau digital)',
       'Langganan internet bulanan (kegunaan peribadi)',
       'Komputer peribadi, laptop, telefon pintar, atau tablet',
-      'Peralatan sukan (bukan berenjin)',
-      'Yuran keahlian gimnasium',
+      'Kursus kemahiran atau pembangunan diri',
+      'Peralatan sukan dan yuran gim tidak dikira di sini: guna pelepasan sukan (RM 1,000)',
       'Had: RM 2,500 setahun',
       'Simpan resit semua pembelian',
     ],
@@ -467,7 +528,7 @@ const MS: Record<string, ReliefI18n> = {
     desc: 'Kos pemasangan peralatan pengecas kenderaan elektrik di rumah',
     details: [
       'Kos pembelian dan pemasangan peralatan pengecas EV di rumah',
-      'Hanya untuk kegunaan pengecasan EV peribadi (bukan komersial)',
+      'Juga: mesin kompos sisa makanan untuk rumah (sekali setiap 3 tahun); mesin pencincang sisa makanan dan CCTV mulai TT 2026 (sekali setiap 2 tahun)',
       'Termasuk: unit pengecas, buruh pemasangan, peningkatan pendawaian',
       'Had: RM 2,500 setahun',
       'Simpan invois pembelian dan sijil pemasangan',
@@ -510,7 +571,7 @@ const MS: Record<string, ReliefI18n> = {
     desc: 'Pelepasan untuk anak kurang upaya yang berdaftar dengan JKM',
     details: [
       'Anak mesti berdaftar dengan JKM (status OKU)',
-      'Had: RM 6,000',
+      'Had: RM 8,000',
       'Tambahan RM 8,000 jika anak OKU juga belajar di peringkat pengajian tinggi',
       'Simpan kad pendaftaran OKU dan sijil lahir',
     ],
@@ -521,7 +582,7 @@ const MS: Record<string, ReliefI18n> = {
     details: [
       'Merangkumi pam susu, beg simpanan susu, botol, dan aksesori berkaitan',
       'Anak mestilah berumur 2 tahun atau bawah semasa tahun taksiran',
-      'Had: RM 1,000 setahun',
+      'Had: RM 1,000, sekali setiap 2 tahun',
       'Simpan resit pembelian dengan nama produk yang jelas',
     ],
   },
@@ -537,13 +598,14 @@ const MS: Record<string, ReliefI18n> = {
   },
   housing_loan_interest: {
     label: 'Faedah Pinjaman Perumahan',
-    desc: 'Faedah pinjaman rumah pertama — hartanah mesti disewakan',
+    desc: 'Faedah pinjaman rumah pertama, dibeli dari 2025 hingga 2027',
     details: [
-      'Faedah dibayar ke atas pinjaman perumahan untuk hartanah kediaman PERTAMA sahaja',
-      'Hartanah mesti disewakan semasa tahun taksiran',
-      'Had: RM 10,000 setahun',
-      'Tersedia untuk YA 2018–2025',
-      'Simpan penyata pinjaman bank (dengan pecahan faedah) dan perjanjian sewa',
+      'Faedah pinjaman untuk rumah PERTAMA sahaja',
+      'Perjanjian jual beli ditandatangani dari 1 Januari 2025 hingga 31 Disember 2027',
+      'Rumah tidak boleh menjana pendapatan: tidak boleh disewakan',
+      'Had: RM 7,000 setahun (harga sehingga RM 500,000) atau RM 5,000 (melebihi RM 500,000 hingga RM 750,000)',
+      'Untuk 3 tahun berturut-turut, dari tahun pertama faedah dibayar',
+      'Simpan penyata pinjaman bank yang menunjukkan faedah dan perjanjian jual beli',
     ],
   },
   zakat_fitrah: {
@@ -574,7 +636,7 @@ const ZH: Record<string, ReliefI18n> = {
     label: '残障个人（OKU）',
     desc: '已注册残障人士可享有的额外减免',
     details: [
-      '在标准个人减免基础上额外获得 RM 6,000 减免',
+      '在标准个人减免基础上额外获得 RM 7,000 减免',
       '须在福利部（JKM）完成注册',
       '请妥善保存 OKU 卡作为证明文件',
     ],
@@ -584,7 +646,7 @@ const ZH: Record<string, ReliefI18n> = {
     desc: '人寿保险保费与公积金缴款合计 — 上限 RM 7,000',
     details: [
       '合计上限：人寿保险保费 + 公积金缴款共 RM 7,000',
-      '公积金部分（雇主+雇员）：在合计上限内最高 RM 4,000',
+      '公积金：只算自己缴的部分（不含雇主那份），在合计上限内最高 RM 4,000',
       '人寿保险/回教保险保费：在合计上限内最高 RM 3,000',
       '包含回教保险（Takaful）缴款',
       '请保存年度公积金对账单及保险缴费收据',
@@ -608,7 +670,7 @@ const ZH: Record<string, ReliefI18n> = {
       '涵盖医疗保险及教育保险保费',
       '包含回教医疗保险（Takaful）缴款',
       '适用于本人、配偶及子女',
-      '上限：每年 RM 3,000',
+      '上限：每年 RM 4,000',
       '请保存年度保费缴付收据或 Takaful 证书',
     ],
   },
@@ -633,7 +695,7 @@ const ZH: Record<string, ReliefI18n> = {
     ],
   },
   medical_expenses: {
-    label: '父母医疗费',
+    label: '父母、祖父母医疗费',
     desc: '父母的医疗、治疗及护理费用',
     details: [
       '涵盖父母的医疗、特殊需求及护理人员费用',
@@ -660,7 +722,7 @@ const ZH: Record<string, ReliefI18n> = {
     details: [
       '涵盖精神科会诊、心理治疗及辅导费用',
       '须由注册医疗从业者或心理学家提供服务',
-      '上限：每年 RM 1,000',
+      '每年 RM 1,000，和「全面体检」共用',
       '请保存注册从业者开具的收据',
     ],
   },
@@ -670,7 +732,7 @@ const ZH: Record<string, ReliefI18n> = {
     details: [
       '适用于所有认可疫苗（如：流感、肺炎球菌、HPV）',
       '适用于本人、配偶及子女',
-      '与"全面体检"共享 RM 1,000 上限',
+      '上限：每年 RM 1,000，包含在医疗总上限 RM 10,000 内',
       '请保存疫苗接种收据或诊所发票',
     ],
   },
@@ -680,8 +742,38 @@ const ZH: Record<string, ReliefI18n> = {
     details: [
       '涵盖综合健康体检套餐费用',
       '须在已注册的诊所或医院进行',
-      '与"疫苗接种"共享 RM 1,000 上限',
+      '每年 RM 1,000，和「心理健康」、疾病筛查共用',
       '请保存体检收据',
+    ],
+  },
+  dental: {
+    label: '牙科',
+    desc: '本人、配偶及子女的牙齿检查和治疗',
+    details: [
+      '适用于本人、配偶及子女',
+      '上限：每年 RM 1,000，包含在医疗总上限 RM 10,000 内',
+      '请保存诊所收据',
+    ],
+  },
+  disability_equipment: {
+    label: '残障辅助器材',
+    desc: '本人、配偶、子女或父母是残障人士时买的基本辅助器材',
+    details: [
+      '例如轮椅、助听器、义肢、洗肾机',
+      '该人士须在福利部（JKM）注册（OKU）',
+      '上限：每年 RM 6,000',
+      '请保存购买收据',
+    ],
+  },
+  domestic_tourism: {
+    label: '国内旅游',
+    desc: '马来西亚景点门票、文化艺术活动门票',
+    details: [
+      '从 2026 年起的新减免',
+      '马来西亚旅游景点的门票',
+      '文化和艺术活动的门票',
+      '上限：每年 RM 1,000',
+      '请保存门票或收据',
     ],
   },
   self_education: {
@@ -690,7 +782,7 @@ const ZH: Record<string, ReliefI18n> = {
     details: [
       '在认可机构修读文凭、学士或研究生课程',
       '专业资格：会计、法律、工程技术、伊斯兰金融',
-      '职业技能及训练课程',
+      '技能提升、自我发展课程：在上限内最多 RM 2,000',
       '上限：每年 RM 7,000',
       '请保存学费收据及录取通知书',
       '须在马来西亚政府认可的机构修读',
@@ -709,13 +801,13 @@ const ZH: Record<string, ReliefI18n> = {
   },
   lifestyle: {
     label: '生活方式',
-    desc: '书籍、网络、运动器材、电脑/手机 — 上限 RM 2,500',
+    desc: '书籍、网络、电脑、手机、课程 — 上限 RM 2,500',
     details: [
       '书籍、期刊及杂志（纸本或数字版）',
       '每月网络订阅费用（个人用途）',
       '个人电脑、笔记本电脑、智能手机或平板电脑',
-      '非机动运动器材',
-      '健身房会员费',
+      '技能或自我发展课程',
+      '运动用品和健身房不算在这里，要报「运动」那一项（RM 1,000）',
       '上限：每年 RM 2,500',
       '请保存所有购买收据',
     ],
@@ -735,7 +827,7 @@ const ZH: Record<string, ReliefI18n> = {
     desc: '在家安装电动车充电设备的费用',
     details: [
       '在家中购买并安装电动车充电设备的费用',
-      '仅限个人电动车充电使用（非商业用途）',
+      '也包括：家用厨余堆肥机（每 3 年一次）；从 2026 年起，厨余粉碎机和 CCTV（每 2 年一次）',
       '包括：充电器设备、安装人工费、电线升级费用',
       '上限：每年 RM 2,500',
       '请保存购买发票及安装证书',
@@ -778,7 +870,7 @@ const ZH: Record<string, ReliefI18n> = {
     desc: '已在福利部注册的残障子女减免',
     details: [
       '子女须在福利部（JKM）注册（OKU 身份）',
-      '上限：RM 6,000',
+      '上限：RM 8,000',
       '若残障子女同时就读高等院校，可额外申报 RM 8,000',
       '请保存 OKU 注册卡及出生证明',
     ],
@@ -789,7 +881,7 @@ const ZH: Record<string, ReliefI18n> = {
     details: [
       '涵盖吸奶器、储奶袋、奶瓶及相关配件',
       '评估年度内子女须为2岁或以下',
-      '上限：每年 RM 1,000',
+      '上限：RM 1,000，每 2 年只能报一次',
       '请保存注明产品名称的购买收据',
     ],
   },
@@ -806,13 +898,14 @@ const ZH: Record<string, ReliefI18n> = {
   },
   housing_loan_interest: {
     label: '房贷利息',
-    desc: '第一套住宅房屋贷款利息 — 须出租',
+    desc: '2025 至 2027 年买的第一套房子，房贷里的利息',
     details: [
-      '仅限第一套住宅房屋贷款的利息部分',
-      '该房屋须在评估年度内出租',
-      '上限：每年 RM 10,000',
-      '适用于评估年度 2018–2025',
-      '请保存银行贷款对账单（含利息明细）及租赁协议',
+      '只限第一套房子的房贷利息',
+      '买卖合约要在 2025 年 1 月 1 日至 2027 年 12 月 31 日之间签',
+      '房子不能用来赚钱，也就是不能出租',
+      '上限：每年 RM 7,000（房价 RM 500,000 以内）或 RM 5,000（超过 RM 500,000 到 RM 750,000）',
+      '从第一次付利息那年起，连续 3 年',
+      '请保存银行贷款对账单（有利息明细）和买卖合约',
     ],
   },
   zakat_fitrah: {

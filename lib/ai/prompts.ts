@@ -1,8 +1,18 @@
+import type { LangCode } from '@/lib/i18n'
+
 // ─────────────────────────────────────────────────────────────
 // Malaysian Finance Context — System Prompts for Gemini
 // ─────────────────────────────────────────────────────────────
 
-export const TRANSACTION_SCHEMA_DESCRIPTION = `
+/** Put at the end of an instruction whose answer a person reads. */
+export const ANSWER_IN: Record<LangCode, string> = {
+  zh: '整份回答用简体中文。',
+  en: 'Write the whole answer in English, headings included.',
+  ms: 'Tulis seluruh jawapan dalam Bahasa Malaysia, termasuk tajuk.',
+}
+
+/** Typed or spoken: no date means today. On paper a date that cannot be read stays empty, and the app asks. */
+const transactionSchema = (paper: boolean) => `
 Return a JSON object with EXACTLY these fields:
 {
   "type": "expense" | "income" | "transfer",
@@ -13,7 +23,7 @@ Return a JSON object with EXACTLY these fields:
   "description": string (concise item description, max 80 chars — itemize line items here if available, e.g. "2x Ayam Goreng, 1x Milo Ais"),
   "merchant_name": string | null (shop/company name if identifiable),
   "reference_number": string | null (transaction reference / receipt no / order ID as printed, e.g. "2603151247252980", "DuitNow Ref 123456". null if none),
-  "transaction_date": "YYYY-MM-DD" (today if not specified),
+  "transaction_date": ${paper ? '"YYYY-MM-DD" as printed | null (null when the date is missing or cannot be read. NEVER guess, NEVER use today)' : '"YYYY-MM-DD" (today if not specified)'},
   "transaction_time": "HH:MM" 24-hour format | null (extract if the receipt/statement/message shows a time, e.g. "3:47 PM" → "15:47"; null if no time shown — NEVER guess),
   "account_name": "Cash" | "Maybank" | "CIMB" | "Public Bank" | "BSN" | "Touch n Go" | "GrabPay" | "Boost" | string,
   "to_account_name": string | null (ONLY for type "transfer": the receiving account/wallet, e.g. "Touch n Go". null otherwise),
@@ -238,7 +248,7 @@ ACCOUNT MENTIONS — the speaker often names how they paid at the end:
 
 TASK: Listen carefully, transcribe what you hear, then extract the transaction.
 
-${TRANSACTION_SCHEMA_DESCRIPTION}
+${transactionSchema(false)}
 
 Return ONLY the JSON object, no explanation.`
 }
@@ -247,7 +257,7 @@ Return ONLY the JSON object, no explanation.`
 export function buildTextPrompt(input: string): string {
   return `${malaysianContext()}
 
-${TRANSACTION_SCHEMA_DESCRIPTION}
+${transactionSchema(false)}
 
 ACCOUNT MENTIONS — the user often names how they paid at the end of the text:
 - "tng" / "tngo" / "touch n go" → account_name: "Touch n Go"
@@ -258,14 +268,14 @@ ACCOUNT MENTIONS — the user often names how they paid at the end of the text:
 Parse this transaction input into the JSON schema above:
 "${input}"
 
-Return ONLY the JSON object, no explanation.`
+Return ONLY the JSON object, no explanation. Several purchases in one message ("lunch 12, coffee 5") → a JSON array with one object each.`
 }
 
 // For parsing a receipt image / screenshot
 export function buildImagePrompt(): string {
   return `${malaysianContext()}
 
-${TRANSACTION_SCHEMA_DESCRIPTION}
+${transactionSchema(true)}
 
 Look at this receipt/image carefully. Extract the transaction details and return the JSON object.
 Focus on: TOTAL amount actually paid (after vouchers/discounts/coins), merchant name, date, reference/order number, and item category.
@@ -322,7 +332,7 @@ Return this exact structure:
 }
 
 Each transaction in the "transactions" array must follow this schema:
-${TRANSACTION_SCHEMA_DESCRIPTION}
+${transactionSchema(true)}
 
 CRITICAL — DIRECTION PRIORITY FOR BANK STATEMENTS:
 The +/- sign or Credit/Debit column is the SINGLE MOST IMPORTANT signal for determining transaction type.

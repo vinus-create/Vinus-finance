@@ -1,11 +1,12 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { DEFAULT_MODEL } from '@/lib/constants/ai-models'
 
 // In-memory cache with 60s TTL (per serverless instance)
 const cache = new Map<string, { value: string; expiresAt: number }>()
 
 const DEFAULTS: Record<string, string> = {
-  ai_model_standard: 'gemini-2.5-flash-lite',
-  ai_model_hq: 'gemini-2.5-flash',
+  ai_model_standard: DEFAULT_MODEL,
+  ai_model_hq: DEFAULT_MODEL,
 }
 
 export async function getAppConfig(key: string): Promise<string> {

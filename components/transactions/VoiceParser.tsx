@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { ingestFile } from '@/lib/utils/upload'
 
 interface Props {
   onParsed: (transactions: ParsedTransaction[]) => void
@@ -32,7 +33,7 @@ function formatSeconds(s: number): string {
 const MAX_SECONDS = 60
 
 export default function VoiceParser({ onParsed }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const [supported, setSupported] = useState(true)
   const [recording, setRecording] = useState(false)
   const [analysing, setAnalysing] = useState(false)
@@ -99,14 +100,10 @@ export default function VoiceParser({ onParsed }: Props) {
     setAnalysing(true)
     setError(null)
     try {
-      const fd = new FormData()
-      fd.set('type', 'voice')
       // Strip codec params from MIME type for the File object
       const baseMime = mimeType.split(';')[0]
       const ext = baseMime.includes('ogg') ? 'ogg' : baseMime.includes('mp4') ? 'mp4' : 'webm'
-      fd.set('file', new File([blob], `voice.${ext}`, { type: baseMime }))
-      const res = await fetch('/api/ingest', { method: 'POST', body: fd })
-      const data = await res.json()
+      const { data } = await ingestFile('voice', new File([blob], `voice.${ext}`, { type: baseMime }), L)
       if (!data.success) throw new Error(data.error ?? t.err_parse_failed)
       onParsed(data.transactions)
     } catch (err) {

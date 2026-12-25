@@ -6,6 +6,7 @@ import type { ParsedTransaction } from '@/lib/ai/parser'
 import type { IngestMeta } from '@/lib/types/ingest.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { IconTile, ic } from '@/components/ui/icon'
+import { ingestFile } from '@/lib/utils/upload'
 
 interface Props {
   onParsed: (transactions: ParsedTransaction[], detectedAccount?: null, meta?: IngestMeta | null) => void
@@ -14,7 +15,7 @@ interface Props {
 const VALID_MIME = ['image/jpeg', 'image/png', 'image/webp']
 
 export default function ReceiptParser({ onParsed }: Props) {
-  const { t } = useLang()
+  const { t, L } = useLang()
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -26,10 +27,6 @@ export default function ReceiptParser({ onParsed }: Props) {
     if (!f) return
     if (!VALID_MIME.includes(f.type)) {
       setError(t.parser_receipt_err_type)
-      return
-    }
-    if (f.size > 20 * 1024 * 1024) {
-      setError(t.parser_pdf_err_size)
       return
     }
     setError(null)
@@ -50,12 +47,8 @@ export default function ReceiptParser({ onParsed }: Props) {
     setLoading(true)
     setError(null)
     try {
-      const fd = new FormData()
-      fd.set('type', 'image')
-      fd.set('file', file)
-      const res = await fetch('/api/ingest', { method: 'POST', body: fd })
-      const data = await res.json()
-      if (res.status === 409 && data.error === 'duplicate_file') {
+      const { status, data } = await ingestFile('image', file, L)
+      if (status === 409 && data.error === 'duplicate_file') {
         throw new Error('这张收据已经导入过了（相同照片）。')
       }
       if (!data.success) throw new Error(data.error ?? t.err_parse_failed)
