@@ -22,7 +22,7 @@ export function upcomingDues(reminders: ReminderLite[], cards: Array<{ name: str
   for (const r of reminders) {
     const card = cards.find(c => r.title.toLowerCase().includes(c.name.toLowerCase()))
     let date = r.due_date
-    for (let i = 0; i < 6 && date <= until; i++) {
+    for (let i = 0; i < 60 && date <= until; i++) {   // 60: a year of weekly payments, and no endless loop on a bad date
       out.push({
         id: r.id, title: r.title, date, frequency: r.frequency, next: i === 0, card: !!card,
         amount: card ? Math.max(0, -Number(card.balance)) : Number(r.amount ?? 0),

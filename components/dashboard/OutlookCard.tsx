@@ -112,6 +112,7 @@ export default function OutlookCard({ result, need, personal, business, dues, as
               <ul className="divide-y divide-border">{dues.slice(4).map(row)}</ul>
             </details>
           )}
+          <Link href="/forecast" className="flex items-center justify-between border-t border-border py-3 text-sm font-medium text-emerald-700">{L('看未来 90 天')}<span aria-hidden>→</span></Link>
         </div>
       ) : (
         <Link href="/reminders" className="block mt-3 p-4 rounded-2xl bg-card border border-border text-sm text-muted-foreground">

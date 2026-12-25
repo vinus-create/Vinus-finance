@@ -20,8 +20,8 @@ import { upcomingDues, verdict } from '@/lib/utils/outlook'
 import { netWorth, flow, isMoneyBack } from '@/lib/utils/money'
 import { Icon, IconTile } from '@/components/ui/icon'
 import { STALE_DAYS } from '@/lib/notifications/daily'
+import { cashOnHand } from '@/lib/utils/cash'
 
-const CASH_TYPES = ['bank', 'ewallet', 'cash']   // money you can pay with today
 const rm = (n: number) => `RM ${Math.round(n).toLocaleString('en-MY')}`
 
 interface TxnLite {
@@ -77,35 +77,14 @@ export default async function DashboardPage({ searchParams }: Props) {
 
   // ── Next 30 days: cash on hand vs what is due ─────────────
   const accounts = (accountsRes.data ?? []).map(a => ({ ...a, balance: Number(a.balance) }))
-  const seen = new Map<string, { last: string; business: number; rows: number }>()
-  for (const x of txns) {
-    const e = seen.get(x.account_name) ?? { last: x.transaction_date, business: 0, rows: 0 }
-    e.rows++
-    if (x.ledger === 'business') e.business++
-    seen.set(x.account_name, e)
-  }
-  const isBusiness = (name: string) => { const e = seen.get(name); return !!e && e.business * 2 > e.rows }
-  const asOf = (a: typeof accounts[number]): string | null =>
-    [a.last_statement_date, seen.get(a.name)?.last].filter(Boolean).sort().pop() ?? a.updated_at?.slice(0, 10) ?? null
-
-  const counted = accounts.filter(a => a.include_in_net_worth)
-  const cash = counted.filter(a => CASH_TYPES.includes(a.account_type))
-  const sum = (list: typeof accounts) => list.reduce((s, a) => s + a.balance, 0)
-  const personalCash = sum(cash.filter(a => !isBusiness(a.name)))
-  const businessCash = sum(cash.filter(a => isBusiness(a.name)))
-  const cards = accounts.filter(a => a.account_type === 'credit_card')
+  const { personal: personalCash, business: businessCash, cards, stale: staleAccounts, oldest } = cashOnHand(accounts, txns, todayMY(-STALE_DAYS))
   const dues = upcomingDues((remindersRes.data ?? []) as Parameters<typeof upcomingDues>[0], cards, until)
   const need = dues.reduce((s, d) => s + d.amount, 0)
-
-  const limit = todayMY(-STALE_DAYS)
-  const fed = [...cash, ...cards].filter(a => a.account_type !== 'cash')   // accounts that come with statements
-  const staleAccounts = fed.filter(a => (asOf(a) ?? '') < limit)
-  const oldest = fed.map(asOf).sort((a, b) => (a ?? '').localeCompare(b ?? ''))[0] ?? null
 
   // ── Net worth ─────────────────────────────────────────────
   const loans = debtRes.data ?? []
   const worth = netWorth(accounts, assetsRes.data ?? [], loans)
-  const invested = sum(counted.filter(a => !CASH_TYPES.includes(a.account_type) && a.account_type !== 'credit_card'))
+  const invested = accounts.filter(a => a.include_in_net_worth && !['bank', 'ewallet', 'cash', 'credit_card'].includes(a.account_type)).reduce((s, a) => s + a.balance, 0)
   const untidy = untidyRes.count ?? 0
 
   // ── 12 months ─────────────────────────────────────────────

@@ -111,7 +111,7 @@ try {
   // ── every page opens, in every language, with the safety headers ──
   const head = await fetch(`${APP}/login`)
   assert.match(head.headers.get('content-security-policy') ?? '', /default-src 'self'/); assert.equal(head.headers.get('x-powered-by'), null)
-  const pages = ['/dashboard', '/transactions', '/accounts', '/business', '/tidy', '/bills', '/loans', '/tax', '/insights', '/budgets', '/receipts', '/receivables', '/stocks', '/assets', '/savings-goals', '/payslip', '/reminders', '/settings']
+  const pages = ['/dashboard', '/forecast', '/transactions', '/accounts', '/business', '/tidy', '/bills', '/loans', '/tax', '/insights', '/budgets', '/receipts', '/receivables', '/stocks', '/assets', '/savings-goals', '/payslip', '/reminders', '/settings']
   for (const p of pages) for (const lang of ['zh', 'en', 'ms']) {
     const r = await app(p, { headers: { cookie: cookie.replace('lang=zh', `lang=${lang}`) } }), html = await r.text()
     assert.equal(r.status, 200, `${p} ${lang}`)

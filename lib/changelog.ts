@@ -5,9 +5,20 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.116'
+export const APP_VERSION = '1.117'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.117',
+    date: '2026-12-25',
+    title: '🔮 看得到未来 90 天的现金',
+    changes: [
+      '🔮 新页面「未来 90 天」：照现在这样过，90 天后剩多少、哪一天最低、哪一天开始不够用',
+      '👤 可以只看个人，也可以把生意加进来一起看',
+      '🧮 每一笔都写清楚怎么算：现在的现金 + 平常进来的钱 − 有日期的账单、贷款、信用卡 − 日常花费',
+      '🏠 首页「未来 30 天」的卡片，点一下就看到 90 天',
+    ],
+  },
   {
     version: '1.116',
     date: '2026-12-25',
