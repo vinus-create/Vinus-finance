@@ -69,6 +69,12 @@ async function save(request: NextRequest) {
       if (!n || n.toLowerCase() === creating) return n
       return pickAccount(n, active)?.name ?? n
     }
+    // The other end of a statement's transfer is an account of mine or nothing: a bank's name on a line does not open an account
+    const live = new Set([...active.map(a => a.name), ...(body.createAccount ? [body.createAccount.suggested_name] : [])])
+    if (statement) for (const t of rows) if (t.type === 'transfer') {
+      if (t.to_account_name && !live.has(remap(t.to_account_name)!)) t.to_account_name = null
+      if (t.account_name && !live.has(remap(t.account_name)!)) t.account_name = ''
+    }
     for (const t of rows) {
       t.account_name = remap(t.account_name) ?? t.account_name
       if (t.type === 'transfer') t.to_account_name = remap(t.to_account_name) ?? t.to_account_name
@@ -119,8 +125,8 @@ async function save(request: NextRequest) {
 
   // 3. Dedup safety net (the same statement saved from two tabs, or one that overlaps the last one).
   //    Rows the user explicitly overrode are always inserted.
-  const { fresh: toInsert, known } = await splitKnown(supabase, user.id, rows.filter(t => !t.is_duplicate_override), statement)
-  let skippedDuplicates = known.length
+  const { fresh: toInsert, known, alike } = await splitKnown(supabase, user.id, rows.filter(t => !t.is_duplicate_override), statement)
+  let skippedDuplicates = known.length + alike.length
   toInsert.push(...rows.filter(t => t.is_duplicate_override))
 
   // 3b. Is a line the other half of something that is in the book already?

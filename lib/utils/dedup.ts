@@ -1,6 +1,8 @@
 import { createHash } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { selectAll } from './select-all'
+import { selectAll, selectIn } from './select-all'
+import { words } from './manual-match'
+import { must } from './must'
 
 // ─────────────────────────────────────────────────────────────
 // Transaction fingerprint — TypeScript twin of the SQL function
@@ -55,7 +57,21 @@ export function sha256Hex(buf: Buffer | Uint8Array): string {
 
 export interface BookLine {
   type: string; amount: number | string; account_name: string; to_account_name?: string | null
-  transaction_date: string; description?: string | null; reference_number?: string | null
+  transaction_date: string; description?: string | null; merchant_name?: string | null; reference_number?: string | null
+}
+/** A statement that is in the book: which days it covers completely, first to last. */
+export interface Paper { from: string; to: string }
+/**
+ * Two files that print the same days: a yearly statement on top of the monthly ones, or one period downloaded twice. The words need
+ * not be the same, because the AI does not write a line the same way twice. It is one payment when both name something in common,
+ * or when the other statement covers that whole day: then it has printed everything of the day, this line too.
+ */
+export function printedBefore(line: BookLine, old: BookLine & { paper: Paper | null }): boolean {
+  if (!old.paper) return false
+  if (line.transaction_date >= old.paper.from && line.transaction_date <= old.paper.to) return true
+  const numbers = (r: BookLine): string[] => `${r.reference_number ?? ''} ${r.description ?? ''}`.match(/\d{5,}/g) ?? []
+  const said = new Set([...words(old), ...numbers(old)])
+  return [...words(line), ...numbers(line)].some(w => said.has(w))
 }
 /**
  * One printed line of `account`, whatever became of it since: a card payment that was imported as income and later turned
@@ -72,23 +88,50 @@ export function lineKey(r: BookLine, account: string): string | null {
  * Splits rows into those the book does not have yet and those it has. Of k identical lines on the paper, when the book holds
  * m of them, only k − m are new: two identical coffees on one day both come in, and neither comes in twice.
  */
-export async function splitKnown<T extends BookLine>(supabase: SupabaseClient, userId: string, rows: T[], statement: string | null): Promise<{ fresh: T[]; known: T[] }> {
+/** alike: printed by another file of this account, in other words. */
+export async function splitKnown<T extends BookLine>(supabase: SupabaseClient, userId: string, rows: T[], statement: string | null): Promise<{ fresh: T[]; known: T[]; alike: T[] }> {
   const accountOf = (r: T) => statement ?? (r.account_name || r.to_account_name || '')
   const days = rows.map(r => r.transaction_date).filter(Boolean).sort()
-  const inBook = new Map<string, number>()
+  const inBook = new Map<string, BookIn[]>()
   for (const account of new Set(rows.map(accountOf))) {
     if (!account || !days.length) continue
-    const touching = (column: 'account_name' | 'to_account_name') => selectAll<BookLine & { id: string }>((from, to) => supabase.from('transactions')
-      .select('id, type, amount, account_name, to_account_name, transaction_date, description, reference_number')
+    const touching = (column: 'account_name' | 'to_account_name') => selectAll<BookIn>((from, to) => supabase.from('transactions')
+      .select('id, type, amount, account_name, to_account_name, transaction_date, description, merchant_name, reference_number, import_batch_id')
       .eq('user_id', userId).eq(column, account).gte('transaction_date', days[0]).lte('transaction_date', days[days.length - 1])
       .order('id').range(from, to))
     const found = new Map((await Promise.all([touching('account_name'), touching('to_account_name')])).flat().map(r => [r.id, r]))
-    for (const r of found.values()) { const k = lineKey(r, account); if (k) inBook.set(k, (inBook.get(k) ?? 0) + 1) }
+    for (const r of found.values()) { const k = lineKey(r, account); if (k) inBook.set(k, [...inBook.get(k) ?? [], r]) }
   }
-  const fresh: T[] = [], known: T[] = []
+  let fresh: T[] = []
+  const known: T[] = [], alike: T[] = []
   for (const r of rows) {
-    const k = lineKey(r, accountOf(r)) ?? '', left = inBook.get(k) ?? 0
-    if (left > 0) { inBook.set(k, left - 1); known.push(r) } else fresh.push(r)
+    if (inBook.get(lineKey(r, accountOf(r)) ?? '')?.pop()) known.push(r); else fresh.push(r)
   }
-  return { fresh, known }
+  const left = [...inBook.values()].flat().filter(r => r.import_batch_id)
+  if (statement && fresh.length && left.length) {
+    const papers = await papersOf(supabase, userId, left, statement), amountOf = (r: BookLine) => lineKey({ ...r, reference_number: null, description: null }, statement)
+    const old = left.flatMap(r => papers.has(r.import_batch_id!) ? [{ ...r, paper: papers.get(r.import_batch_id!)! }] : [])
+    fresh = fresh.filter(r => {
+      const k = amountOf(r), hits = old.filter(o => amountOf(o) === k && printedBefore(r, o))
+      const hit = hits.find(o => [...words(o)].some(w => words(r).has(w))) ?? hits[0]
+      if (hit) { old.splice(old.indexOf(hit), 1); alike.push(r) }
+      return !hit
+    })
+  }
+  return { fresh, known, alike }
+}
+type BookIn = BookLine & { id: string; import_batch_id: string | null }
+
+/** The statements of `account` these rows came from. */
+async function papersOf(supabase: SupabaseClient, userId: string, rows: BookIn[], account: string): Promise<Map<string, Paper>> {
+  const [batches, { data: mine }] = await Promise.all([
+    selectIn<{ id: string; account_id: string | null; source_type: string; statement_period_start: string | null; statement_period_end: string | null; created_at: string }>(
+      rows.map(r => r.import_batch_id!), part => supabase.from('import_batches').select('id, account_id, source_type, statement_period_start, statement_period_end, created_at').in('id', part)),
+    must(supabase.from('accounts').select('id').eq('user_id', userId).eq('name', account)),
+  ])
+  return new Map(batches.flatMap(b => {
+    if (b.source_type !== 'pdf' || (b.account_id && !mine?.some(a => a.id === b.account_id))) return []      // another bank printed that row
+    const before = new Date(Date.parse(b.created_at) + (8 - 24) * 3_600_000).toISOString().slice(0, 10)      // the day it was downloaded, in Malaysia, may not have been over yet
+    return [[b.id, { from: b.statement_period_start ?? '9', to: [b.statement_period_end ?? '', before].sort()[0] }] as const]
+  }))
 }

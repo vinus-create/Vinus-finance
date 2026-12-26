@@ -25,6 +25,7 @@ export interface ParsedTransaction {
   ledger: LedgerType
   is_tax_deductible: boolean
   confidence: number
+  stall?: true                      // a few ringgit by QR to a person's name: nearly always food, when nothing better is known
 }
 
 // ─── Investment Statement Types ──────────────────────────────
@@ -75,6 +76,7 @@ export interface ParseResult {
   transactions: ParsedTransaction[]
   source: 'text' | 'voice' | 'image' | 'pdf'
   accountInfo?: StatementAccountInfo | null
+  noAi?: true                       // read by the computer from the text in the file
   error?: string
 }
 

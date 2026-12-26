@@ -19,6 +19,7 @@ export interface IngestMeta {
   candidateAccount: CandidateAccount | null
   /** opening + rows − closing; null when the statement does not print both */
   reconcile?: { opening: number; closing: number; diff: number } | null
+  noAi?: boolean   // the computer read it by itself
   receipt?: File   // the photo itself (browser only), kept after the save
   suggestedLedger?: 'personal' | 'business' | 'both' | null   // whose account this is; both: every row carries its own guess
 }

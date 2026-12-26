@@ -205,8 +205,8 @@ export const zh: Translations = {
   parser_pdf_hint: '对账单中的所有交易将自动提取',
   parser_pdf_select: '选择文件 (PDF / 图片)',
   parser_pdf_camera: '拍照',
-  parser_pdf_max: 'PDF（最大 4.4 MB）、JPG、PNG',
-  parser_pdf_err_type: '请选择 PDF 或图片文件（JPG / PNG）',
+  parser_pdf_max: 'PDF（最大 4.4 MB）、JPG、PNG、Excel 模板',
+  parser_pdf_err_type: '请选择 PDF、图片（JPG / PNG）或 Excel 模板',
   parser_pdf_err_size: '这个 PDF 太大（最大 4.4 MB）。可以改用拍照，或在银行网站下载较小的版本',
   // ── TransactionPreview ───────────────────────
   preview_detected: '笔交易已检测',

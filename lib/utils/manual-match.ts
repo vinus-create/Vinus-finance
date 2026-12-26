@@ -18,8 +18,8 @@ export interface ManualMerge {
 
 const MAX_DAYS = 3   // card purchases reach the statement a few days late
 // words every bank prints, which prove nothing
-const NOISE = new Set('the and sdn bhd enterprise trading transfer payment pay fund duitnow qrpay sale debit credit card visa mastercard online banking bank maybank cimb rhb hsbc uob ocbc public mys myr kuala lumpur penang malaysia pulau pinang fpx ibg ref via from'.split(' '))
-const words = (r: { description?: string | null; merchant_name?: string | null }) =>
+const NOISE = new Set('the and sdn bhd enterprise trading transfer payment pay fund duitnow qrpay sale debit credit card visa mastercard online banking bank maybank cimb rhb hsbc uob ocbc public mys myr kuala lumpur penang malaysia pulau pinang fpx ibg ref via from kedai restoran restaurant'.split(' '))
+export const words = (r: { description?: string | null; merchant_name?: string | null }) =>
   new Set((`${r.merchant_name ?? ''} ${r.description ?? ''}`.toLowerCase().match(/[a-z]{3,}|[一-鿿]{2,}/g) ?? []).filter(w => !NOISE.has(w)))
 
 const apart = (a: { transaction_date: string }, b: { transaction_date: string }) => Math.abs(Date.parse(a.transaction_date) - Date.parse(b.transaction_date)) / 86_400_000

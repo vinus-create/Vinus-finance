@@ -11,6 +11,7 @@ import { useLang } from '@/lib/i18n/LanguageProvider'
 import { useBatchEdit } from '@/lib/contexts/BatchEditContext'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
 import { removeReceipts } from '@/lib/utils/receipt'
+import { must } from '@/lib/utils/must'
 
 export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
   const { active, selected, toggleActive } = useBatchEdit()
@@ -46,19 +47,21 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      // Only expense rows carry an expense_category; income/transfer are skipped.
-      const { data, error } = await supabase
-        .from('transactions')
-        .update({ expense_category: slug })
-        .eq('user_id', user.id)
-        .eq('type', 'expense')
-        .in('id', [...selected])
-        .select('id')
-      if (error) { toast.error(L('更新失败')); return }
-      toast.success(L('已更新 {x} 笔为该分类', { x: data?.length ?? 0 }))
+      // Money that left an account but was taken for my own money moving becomes spending, when I say so. Income stays income.
+      const ids = [...selected], mine = () => supabase.from('transactions').select('id').eq('user_id', user.id).in('id', ids)
+      const { data: moved } = await must(mine().eq('type', 'transfer').neq('account_name', ''))
+      if (moved?.length && !confirm(L('其中 {n} 笔现在是「自己的钱搬家」，不算花费。改成花费？', { n: moved.length }))) return
+      const spent = await must(supabase.from('transactions').update({ expense_category: slug }).eq('user_id', user.id).eq('type', 'expense').in('id', ids).select('id'))
+      const turned = !moved?.length ? null : await must(supabase.from('transactions')
+        .update({ type: 'expense', expense_category: slug, income_category: null, to_account_name: null, is_duplicate_override: true })      // override: /tidy does not ask about it again
+        .eq('user_id', user.id).eq('type', 'transfer').in('id', moved.map(m => m.id)).select('id'))
+      const done = (spent.data?.length ?? 0) + (turned?.data?.length ?? 0), rest = count - done
+      toast.success(`${L('已更新 {x} 笔为该分类', { x: done })}${rest ? L('，{n} 笔是进账，没有改', { n: rest }) : ''}`)
       setPicking(false)
       toggleActive()
       router.refresh()
+    } catch {
+      toast.error(L('更新失败'))
     } finally {
       setBusy(false)
     }

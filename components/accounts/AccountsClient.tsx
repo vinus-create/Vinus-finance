@@ -137,7 +137,8 @@ export default function AccountsClient({ accounts, worth, split, whose }: Props)
         open={addOpen}
         onOpenChange={(o) => { setAddOpen(o); if (!o) setEditAccount(undefined) }}
         account={editAccount}
-        whose={accounts.some(a => 'ledger' in a) ? editAccount ? whose[editAccount.name] : 'personal' : undefined}
+        whose={editAccount ? whose[editAccount.name] : 'personal'}
+        column={accounts.some(a => 'ledger' in a)}
       />
     </div>
   )

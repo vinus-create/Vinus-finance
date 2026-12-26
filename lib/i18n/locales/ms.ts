@@ -205,8 +205,8 @@ export const ms: Translations = {
   parser_pdf_hint: 'Semua transaksi dalam penyata akan diekstrak secara automatik',
   parser_pdf_select: 'Pilih fail (PDF / Imej)',
   parser_pdf_camera: 'Ambil Gambar',
-  parser_pdf_max: 'PDF (maks 4.4 MB), JPG, PNG',
-  parser_pdf_err_type: 'Sila pilih fail PDF atau imej (JPG / PNG)',
+  parser_pdf_max: 'PDF (maks 4.4 MB), JPG, PNG, templat Excel',
+  parser_pdf_err_type: 'Sila pilih fail PDF, imej (JPG / PNG) atau templat Excel',
   parser_pdf_err_size: 'PDF ini terlalu besar (maks 4.4 MB). Ambil gambar, atau muat turun versi kecil dari bank',
   // ── TransactionPreview ───────────────────────
   preview_detected: 'transaksi dikesan',

@@ -18,7 +18,7 @@ async function call(url: string, init: RequestInit, L: Say) {
 }
 
 /** A photo that is too big is made smaller first; a PDF cannot be. Throws a sentence the user can act on. */
-export async function ingestFile(type: 'pdf' | 'image' | 'investment' | 'voice', file: File, L: Say, extra: Record<string, string> = {}) {
+export async function ingestFile(type: 'pdf' | 'image' | 'investment' | 'voice' | 'sheet', file: File, L: Say, extra: Record<string, string> = {}) {
   let body = file
   if (file.size > MAX_UPLOAD) {
     if (!file.type.startsWith('image/')) throw new Error(tooBig(L))

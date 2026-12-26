@@ -1,5 +1,6 @@
 import type { ParsedTransaction } from '@/lib/ai/parser'
-import { namesAccount, namesAnyBank, type AccountLite } from '@/lib/utils/account-alias'
+import { namesAccount, namesItself, withoutBanks, type AccountLite } from '@/lib/utils/account-alias'
+import { tidyKey } from '@/lib/utils/tidy'
 import { typedTwice, type Twice } from '@/lib/utils/manual-match'
 
 // One movement of my own money shows up twice: "out" on bank A's statement and "in" on bank B's, often weeks apart,
@@ -36,8 +37,11 @@ function named(field: string | null | undefined, name: string): boolean {
   for (let cut = n.length - 2; cut >= 19; cut--) if (said.trimEnd().endsWith(n.slice(0, cut).trimEnd())) return true
   return false
 }
-export const nameIn = (t: Pick<Leg, 'description' | 'merchant_name'>, names: string[]): string | null =>
-  names.find(n => named(t.merchant_name, n) || named(t.description, n)) ?? null
+export function nameIn(t: Pick<Leg, 'description' | 'merchant_name'>, names: string[]): string | null {
+  const others = names.reduce((s, n) => s.replace(plain(n), ' '), plain(t.merchant_name ?? ''))
+  if (COMPANY.test(others) && strange(others)) return null                   // "GREEN ENTERPRISE TAN AH KOW": they paid, my name is only the reference
+  return names.find(n => named(t.merchant_name, n) || named(t.description, n)) ?? null
+}
 const accountOfName = (name: string | null, accounts: Me['accounts']) => {
   const hits = name ? accounts.filter(a => plain(a.name).includes(plain(name))) : []
   return hits.length === 1 ? hits[0].name : null
@@ -49,7 +53,13 @@ const TRANSFERISH = /transfer|trf\b|trsf|duitnow|ibg|instant|ibft|top.?up|topup|
 const CARDISH = /\b(cards?|kad|kredit|cc|jompay|visa|mastercard)\b/i
 const CARD_PAID = /\bcc clear|credit card (payment|bill)|(bayaran|byr) kad kredit|kad kredit (bayaran|payment)/i
 const FILLED = /\b(reload|top.?up|cash.?in)\b/i
+export const COMPANY = /\b(sdn|bhd|berhad|enterprise|trading|plt|holdings?|resources|services?|ventures?|restaurant|restoran|kedai|cafe)\b/i
 const PAID = /\b(payment|bayaran|thank)/i
+/** The instalment of a loan, as the bank that lent the money prints it. "HOME LOAN" alone is what people write on a transfer. */
+export const LOAN_PAID = /\b(loan (pymt|payment|repayment|instal\w*)|(pymt|payment|bayaran|byr) (to )?(loan|pinjaman|financing))\b/i
+/** Sent to a person or an account, not a bill the bank collects */
+const SENT = /\b(duitnow|trsf|ibg|ibft|instant transfer|interbank transfer|transfer (to|fr|from))\b/i
+const AT_ATM = /\b(atm w|cash w|withdraw|wdl|w\/d|pengeluaran tunai|tunai)/i
 const UNDONE = /cancel|refund|revers|rebate|cash ?back|batal/i
 /** Categories that only mean "money went" or "money came". Anything else says what it was for. */
 const VAGUE = new Set(['other_expense', 'touch_n_go', 'savings', 'investment', 'loan_repayment', 'other_income', 'business_income', 'interest'])
@@ -61,8 +71,16 @@ const vague = (t: Leg) => VAGUE.has((t.type === 'income' ? t.income_category : t
 /** Names somebody who is neither me nor one of my banks. */
 function stranger(t: Leg, me: Me): boolean {
   if (nameIn(t, me.names)) return false
-  const words = plain(t.merchant_name || t.description || '').split(' ').filter(w => /[a-z]{3}|[一-鿿]{2}/.test(w) && !NOISE.has(w))
-  return words.length > 0 && !namesAnyBank(t.merchant_name || t.description || '')
+  return strange(t.merchant_name || t.description || '')
+}
+const strange = (text: string) => withoutBanks(text).split(' ').some(w => /[a-z]{3}|[一-鿿]{2}/.test(w) && !NOISE.has(w))
+/** Money that left for a wallet or an investment of mine: the bank prints the company's name. null: not said, or it could be two of them. */
+function fills(t: Leg, me: Me): string | null {
+  const text = textOf(t)
+  if (t.type === 'income' || UNDONE.test(text) || BILL.test(text)) return null
+  const others = me.accounts.filter(a => a.name !== t.account_name), wallets = others.filter(a => a.account_type === 'ewallet' && namesAccount(text, a))
+  const hits = wallets.length ? wallets.filter(() => FILLED.test(text) || /\b(digital|e-?wallet)\b/i.test(text)) : others.filter(a => a.account_type === 'investment' && namesItself(text, a))
+  return hits.length === 1 ? hits[0].name : null
 }
 /** Money that arrives on a card or in a wallet without anybody having earned it. */
 const topsUp = (t: Leg, kind: string | undefined) => t.type === 'income' && !UNDONE.test(textOf(t))
@@ -73,8 +91,8 @@ const BILL = /\b(loan|pinjaman|insurance|insurans|takaful|premium|tax|cukai|lhdn
 /** One line alone is enough: a card being paid, a wallet being filled, or my own name on it. A wage stays a wage, and what already says what it was for stays that. */
 export function isOwnMoney(t: Leg, me: Me, kind = me.accounts.find(a => a.name === t.account_name)?.account_type): boolean {
   if (t.type === 'transfer' || wage(t)) return false
-  return topsUp(t, kind) || (t.type === 'expense' && kind !== 'credit_card' && CARD_PAID.test(textOf(t)))
-    || (vague(t) && !BILL.test(textOf(t)) && !!nameIn(t, me.names) && accountOfName(nameIn(t, me.names), me.accounts) !== t.account_name)      // an account's own name says nothing about the other end
+  return topsUp(t, kind) || (!LOAN_PAID.test(textOf(t)) && !!fills(t, me)) || (t.type === 'expense' && kind !== 'credit_card' && CARD_PAID.test(textOf(t)))
+    || (vague(t) && !LOAN_PAID.test(textOf(t)) && (!BILL.test(textOf(t)) || SENT.test(textOf(t))) && !!nameIn(t, me.names) && accountOfName(nameIn(t, me.names), me.accounts) !== t.account_name)      // an account's own name says nothing about the other end
 }
 
 /** The line itself says that this is my money going to, or coming from, `other`. */
@@ -190,7 +208,7 @@ export function mergePlan<T extends Leg>(m: Pick<Movement<T>, 'rows' | 'from' | 
 }
 /** One line that can only be my own money. The other end is known when the name on it belongs to one account of mine. */
 export function singlePlan<T extends Leg>(r: T, me: Me): { keep: T; drop: T[] } & OwnFix {
-  const name = accountOfName(nameIn(r, me.names), me.accounts), other = name === r.account_name ? null : name
+  const name = fills(r, me) ?? accountOfName(nameIn(r, me.names), me.accounts), other = name === r.account_name ? null : name
   return { keep: r, drop: [], patch: r.type === 'income' ? asTransfer(other ?? '', r.account_name) : asTransfer(r.account_name, other) }
 }
 
@@ -200,18 +218,21 @@ export function singlePlan<T extends Leg>(r: T, me: Me): { keep: T; drop: T[] } 
  * What the AI made of a statement's transfers, put right. It writes the card on both ends ("UOB → UOB"), a person's name as
  * the other account, or calls a card payment income.
  * - into this account: to = its exact name, from = one of my accounts or "" (unknown; the paying bank's statement fills it in)
- * - out of it: to = one of my accounts, or null (mine, but which one?)
+ * - out of it: to = one of my accounts, or null (mine, but which one?); never a bank I have no account with
  * - a line that can only be my own money is a transfer, whatever the AI called it
- * - money to or from somebody else is spending or income, never a transfer
+ * - money to or from somebody else, and the instalment of a loan, is spending or income, never a transfer; a card only spends
  */
 export function normalizeStatementTransfers(rows: ParsedTransaction[], opts: { account: string; kind: string | undefined; me: Me; resolve: (name: string) => string | null }): void {
   const { me, account, kind, resolve } = opts
   const tight = (x: string) => plain(x).replace(/ /g, '')
   const here = (x: string) => { const [p, q] = [tight(x), tight(account)]; return p.length >= 3 && q.length >= 3 && (p.includes(q) || q.includes(p)) }
   const mineOf = (n: string) => me.accounts.find(a => tight(a.name) === tight(n))?.name ?? resolve(n) ?? accountOfName(nameIn({ merchant_name: n }, me.names), me.accounts)
-  const strange = (n: string) => !namesAnyBank(n) && !nameIn({ merchant_name: n }, me.names)
+  const other = (n: string) => strange(n) && !nameIn({ merchant_name: n }, me.names)
+  /** "to Maybank" is my Maybank, unless the line says whose Maybank it is */
+  const mineAt = (n: string, t: ParsedTransaction) => t.merchant_name && !nameIn(t, me.names) && other(t.merchant_name) && tight(t.merchant_name) !== tight(n) ? null : mineOf(n)
+  const spent = (t: ParsedTransaction, who: string) => Object.assign(t, { type: 'expense', expense_category: LOAN_PAID.test(textOf(t)) ? 'loan_repayment' : 'other_expense', merchant_name: t.merchant_name || who || null, account_name: account, to_account_name: null })
   for (const t of rows) {
-    const there = accountOfName(nameIn(t, me.names), me.accounts)
+    const there = fills({ ...t, account_name: account, printedOn: account }, me) ?? accountOfName(nameIn(t, me.names), me.accounts)
     if (t.type !== 'transfer') {
       if (!isOwnMoney({ ...t, account_name: account, printedOn: account }, me, kind)) continue
       if (t.type === 'income') { t.to_account_name = account; t.account_name = there ?? '' }
@@ -222,12 +243,37 @@ export function normalizeStatementTransfers(rows: ParsedTransaction[], opts: { a
     const from = (t.account_name ?? '').trim(), to = (t.to_account_name ?? '').trim()
     const out = here(from), into = from === '' || here(to)
     if ((into && !out) || (out && into && kind === 'credit_card')) {          // a card has no outgoing transfers
-      const source = out || !from ? there : mineOf(from) ?? there
-      if (from && !out && !source && strange(from) && !nameIn(t, me.names)) { t.type = 'income'; t.income_category = 'other_income'; t.merchant_name ||= from; t.account_name = account; t.to_account_name = null }
+      const source = out || !from ? there : there ?? mineAt(from, t)
+      const giver = !source && !nameIn(t, me.names) && kind !== 'credit_card' && !topsUp({ ...t, type: 'income', printedOn: account }, kind) && (from && !out ? other(from) : other(t.merchant_name || t.description))
+      if (giver) { t.type = 'income'; t.income_category = UNDONE.test(textOf(t)) ? 'refund' : 'other_income'; t.merchant_name ||= from || null; t.account_name = account; t.to_account_name = null }
       else { t.to_account_name = account; t.account_name = source ?? '' }
       continue
     }
-    t.to_account_name = to ? mineOf(to) ?? there ?? (namesAnyBank(to) ? to : null) : there
-    if (to && !t.to_account_name && strange(to) && !nameIn(t, me.names)) { t.type = 'expense'; t.expense_category = 'other_expense'; t.merchant_name ||= to }
+    const goal = here(to) ? '' : to                                             // the statement's own account on both ends
+    if (kind === 'credit_card' || LOAN_PAID.test(textOf(t))) { spent(t, goal); continue }
+    t.to_account_name = there ?? ((goal && mineAt(goal, t)) || null)
+    if (!t.to_account_name && !nameIn(t, me.names) && !AT_ATM.test(textOf(t)) && !CARD_PAID.test(textOf(t)) && (other(goal) || other(t.merchant_name || t.description))) spent(t, goal)
+  }
+}
+
+/**
+ * What I put right once stays right: the monthly EVERGREEN FUND debit that I turned into "→ my savings" goes there again, and a payer
+ * keeps the category I gave him. past: rows of this account, newest first. My own name proves nothing, it goes everywhere.
+ */
+export function asLastTime(rows: ParsedTransaction[], past: Array<Pick<Leg, 'type' | 'account_name' | 'to_account_name' | 'merchant_name' | 'description' | 'income_category'>>, account: string, me: Me): void {
+  const key = (r: { merchant_name?: string | null; description?: string | null }) => tidyKey({ merchant_name: r.merchant_name ?? null, description: r.description ?? null })
+  const went = new Map<string, Set<string>>(), income = new Map<string, string>()
+  for (const p of past) {
+    if (nameIn(p, me.names) || key(p).length < 4) continue
+    if (p.type === 'transfer' && p.account_name === account && me.accounts.some(a => a.name === p.to_account_name)) went.set(key(p), (went.get(key(p)) ?? new Set()).add(p.to_account_name!))
+    if (p.type === 'income' && p.income_category && p.income_category !== 'other_income' && !income.has(key(p))) income.set(key(p), p.income_category)
+  }
+  // the bank writes "EVERGREEN ASSET MGMT", the AI once wrote "Evergreen Asset Management"
+  const goalOf = (k: string) => went.get(k) ?? (k.length < 9 ? undefined : [...went].find(([w]) => w.slice(0, 9) === k.slice(0, 9))?.[1])
+  for (const t of rows) {
+    if (nameIn(t, me.names)) continue
+    const goals = t.type === 'expense' && vague({ ...t, printedOn: null }) ? goalOf(key(t)) : undefined
+    if (goals?.size === 1) Object.assign(t, { type: 'transfer', account_name: account, to_account_name: [...goals][0], expense_category: null, income_category: null, is_tax_deductible: false })
+    else if (t.type === 'income' && t.income_category === 'other_income') t.income_category = (income.get(key(t)) as ParsedTransaction['income_category'] | undefined) ?? t.income_category
   }
 }

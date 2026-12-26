@@ -9,6 +9,10 @@ import { DATE_LOCALE } from '@/lib/i18n'
 import BatchImport from './BatchImport'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
 import { ingestFile, MAX_UPLOAD } from '@/lib/utils/upload'
+import { template } from '@/lib/utils/sheet-template'
+import { createClient } from '@/lib/supabase/client'
+import { useCustomCategories } from '@/lib/hooks/useCustomCategories'
+import { todayMY } from '@/lib/utils/date'
 
 export interface DetectedAccount {
   id: string
@@ -28,6 +32,8 @@ interface Props {
 }
 
 const VALID_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']
+/** by its name: a phone and Excel for Windows do not agree on the type of a .csv */
+const isSheet = (f: File) => /\.(xlsx|csv)$/i.test(f.name)
 const IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png']
 
 export default function PDFParser({ onParsed, onSaved }: Props) {
@@ -40,9 +46,10 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
   const [dupBatch, setDupBatch] = useState<{ id: string; created_at: string; inserted_rows: number } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
+  const custom = useCustomCategories()
 
   function handleFileSelect(f: File) {
-    if (!VALID_TYPES.includes(f.type)) {
+    if (!VALID_TYPES.includes(f.type) && !isSheet(f)) {
       setError(t.parser_pdf_err_type)
       return
     }
@@ -61,6 +68,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const picked = [...(e.target.files ?? [])]
+    if (picked.length > 1 && picked.some(isSheet)) { setError(L('Excel 模板请一份一份上传')); return }
     if (picked.length > 1) { setBatch(picked.filter(f => VALID_TYPES.includes(f.type))); return }
     if (picked[0]) handleFileSelect(picked[0])
   }
@@ -95,13 +103,21 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
     }
   }
 
+  /** The Excel file to fill in, with my own accounts and categories to choose from */
+  async function getTemplate() {
+    const { data } = await createClient().from('accounts').select('name').eq('is_active', true).order('created_at')
+    const url = URL.createObjectURL(template({ L, lang, accounts: (data ?? []).map(a => a.name), custom, today: todayMY() }))
+    Object.assign(document.createElement('a'), { href: url, download: 'Vinus-Finance.xlsx' }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
+
   async function handleParse() {
     if (!file) return
     setLoading(true)
     setError(null)
     setDupBatch(null)
     try {
-      const { status, data } = await ingestFile('pdf', file, L)
+      const { status, data } = await ingestFile(isSheet(file) ? 'sheet' : 'pdf', file, L)
       if (status === 409 && data.error === 'duplicate_file') {
         setDupBatch(data.duplicateBatch ?? null)
         throw new Error(L('这份对账单已经导入过了（文件内容相同）。'))
@@ -115,6 +131,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
         candidateAccount: data.candidateAccount ?? null,
         suggestedLedger: data.suggestedLedger ?? null,
         reconcile: data.reconcile ?? null,
+        noAi: data.noAi,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : t.err_unknown)
@@ -131,7 +148,7 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".pdf,application/pdf,image/jpeg,image/jpg,image/png"
+        accept=".pdf,application/pdf,image/jpeg,image/jpg,image/png,.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
         multiple
         className="hidden"
         onChange={handleFileChange}
@@ -208,6 +225,16 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
       <p className="text-xs text-muted-foreground text-center">
         {file ? t.parser_pdf_hint : t.parser_pdf_max}
       </p>
+
+      {!file && (
+        <button onClick={getTemplate} className="flex w-full items-center gap-3 rounded-xl bg-muted p-3 text-left active:bg-muted/70">
+          <IconTile e="⬇️" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">{L('下载 Excel 模板')}</span>
+            <span className="block text-xs text-muted-foreground">{L('填好再从上面传回来，不用 AI')}</span>
+          </span>
+        </button>
+      )}
 
       {error && <p className="text-xs text-red-600">{error}</p>}
 

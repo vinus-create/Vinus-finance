@@ -9,12 +9,15 @@ export type Book = Ledger | 'all'
 export interface BookRow extends FlowRow { ledger?: string | null; account_name: string; to_account_name?: string | null }
 export type IsBusiness = (account: string | null | undefined) => boolean
 
+/** What I said about an account. The column comes with migration 006; until then, and until I say something new, it stands in the notes. */
+export const whose = (a: { ledger?: string | null; notes?: string | null }) => (/^ledger:(personal|business|both)$/m.exec(a.notes ?? '')?.[1] ?? a.ledger ?? null) as Ledger | 'both' | null
+
 /**
  * Whose accounts are these? What I said about an account counts; one I said nothing about (an import just created it, or
  * migration 006 has not run) is what most of its rows say. "both" is my own card or account that sometimes pays for the
  * shop: the money on it is mine.
  */
-export function accountBooks(accounts: Array<{ name: string; ledger?: string | null }>, rows: Array<Omit<BookRow, 'amount' | 'type'> & { type?: string }>) {
+export function accountBooks(accounts: Array<{ name: string; ledger?: string | null; notes?: string | null }>, rows: Array<Omit<BookRow, 'amount' | 'type'> & { type?: string }>) {
   const seen = new Map<string, { business: number; rows: number }>()
   for (const r of rows) {
     if (r.type === 'transfer') continue                      // whichever statement came first labelled it
@@ -23,13 +26,13 @@ export function accountBooks(accounts: Array<{ name: string; ledger?: string | n
     if (r.ledger === 'business') e.business++
     seen.set(r.account_name, e)
   }
-  const said = new Map(accounts.map(a => [a.name, a.ledger]))
+  const said = new Map(accounts.map(a => [a.name, whose(a)]))
   const share = (name: string) => { const e = seen.get(name); return e ? e.business / e.rows : 0 }
   const isBusiness: IsBusiness = name => !!name && (said.get(name) ? said.get(name) === 'business' : share(name) > 0.5)
   return {
     isBusiness,
     isMixed: (name: string) => said.get(name) ? said.get(name) === 'both' : share(name) > 0.1 && share(name) <= 0.5,
-    hasBusiness: accounts.some(a => a.ledger === 'business' || a.ledger === 'both') || rows.some(r => r.ledger === 'business'),
+    hasBusiness: accounts.some(a => ['business', 'both'].includes(whose(a) ?? '')) || rows.some(r => r.ledger === 'business'),
   }
 }
 

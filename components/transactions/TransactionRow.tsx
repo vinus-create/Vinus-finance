@@ -76,7 +76,7 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount, book 
     : book === 'business' ? (txn.way === 'out' ? L('拿给自己') : L('你放回'))
     : txn.way === 'in' ? L('从生意') : L('放回生意')
   const [from, to] = shortNames(localTxn.account_name, localTxn.to_account_name)
-  const label = isTransfer ? crosses ?? (from && to ? L('自己的钱搬家') : localTxn.description || localTxn.merchant_name || L('自己的钱搬家'))      // an end is missing: the words say more, "lent to Ah Meng"
+  const label = isTransfer ? crosses ?? (from && to ? L('自己的钱搬家，不算花费') : localTxn.description || localTxn.merchant_name || L('自己的钱搬家'))      // an end is missing: the words say more, "lent to Ah Meng"
     : catValue ? (cat ? getCategoryLabel(catValue, localTxn.type, lang) : (customMeta?.label ?? catValue)) : ''
   const name = isTransfer ? `${from || L('另一个户口')} → ${to || L('另一个户口')}` : localTxn.merchant_name ?? localTxn.description ?? label ?? 'Unnamed'
 

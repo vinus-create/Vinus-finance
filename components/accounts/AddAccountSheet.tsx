@@ -18,8 +18,10 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   account?: Account
-  /** Whose it is now. undefined: this database cannot keep it yet (migration 006) */
-  whose?: Whose
+  /** Whose it is now: what I said, else what most of its rows say */
+  whose: Whose
+  /** the accounts table has its ledger column (migration 006); without it the answer is kept in the notes only, see whose() */
+  column: boolean
 }
 
 function blank() {
@@ -50,7 +52,7 @@ function toForm(a: Account) {
 
 const ACCOUNT_TYPES: AccountType[] = ['bank', 'ewallet', 'investment', 'cash', 'credit_card', 'other']
 
-export default function AddAccountSheet({ open, onOpenChange, account, whose }: Props) {
+export default function AddAccountSheet({ open, onOpenChange, account, whose, column }: Props) {
   const router = useRouter()
   const { t, L } = useLang()
   const isEdit = !!account
@@ -58,12 +60,14 @@ export default function AddAccountSheet({ open, onOpenChange, account, whose }: 
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState(account ? toForm(account) : blank())
   const [autoRemind, setAutoRemind] = useState(false)
-  const [ledger, setLedger] = useState<Whose | undefined>(whose)
+  const [said, setSaid] = useState(false)
+  const [ledger, setLedger] = useState<Whose>(whose)
 
   useEffect(() => {
     if (open) {
       setForm(account ? toForm(account) : blank())
       setAutoRemind(false)
+      setSaid(false)
       setLedger(whose)
     }
   }, [open, account, whose])
@@ -106,9 +110,10 @@ export default function AddAccountSheet({ open, onOpenChange, account, whose }: 
         currency: 'MYR',
         include_in_net_worth: form.include_in_net_worth,
         due_day: dueDay,
-        notes: form.notes.trim() || null,
+        // written when I touched it, so that a guess does not become my word
+        notes: said ? `${form.notes.replace(/^ledger:.*$/m, '').trim()}\nledger:${ledger}`.trim() : form.notes.trim() || null,
         updated_at: new Date().toISOString(),
-        ...(ledger && { ledger }),
+        ...(column && { ledger }),
       }
 
       // Transactions and bills reference accounts BY NAME and the balance trigger
@@ -259,18 +264,16 @@ export default function AddAccountSheet({ open, onOpenChange, account, whose }: 
           </div>
 
           {/* Whose money is it? */}
-          {ledger && (
-            <div className="space-y-1.5">
+          <div className="space-y-1.5">
               <Label className="text-xs">{L('这个户口是谁的？')}</Label>
               <div className="grid grid-cols-3 gap-2">
                 {([['personal', L('👤 个人')], ['business', L('🏪 生意')], ['both', L('两边都用')]] as const).map(([v, label]) => (
-                  <button key={v} type="button" onClick={() => setLedger(v)} aria-pressed={ledger === v}
+                  <button key={v} type="button" onClick={() => { setLedger(v); setSaid(true) }} aria-pressed={ledger === v}
                     className={`h-11 rounded-xl border text-sm font-medium ${ledger === v ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-border'}`}>{ic(label)}</button>
                 ))}
               </div>
               {ledger === 'both' && <p className="text-xs text-muted-foreground">{L('你自己的卡或户口，有时也帮生意付钱。导入时会一笔一笔分。')}</p>}
-            </div>
-          )}
+          </div>
 
           {/* Balance + Account number */}
           <div className="grid grid-cols-2 gap-3">

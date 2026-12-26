@@ -323,7 +323,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         </button>
       )}
 
-      <StatementCheck check={ingestMeta?.reconcile} />
+      <StatementCheck check={ingestMeta?.reconcile} noAi={ingestMeta?.noAi} />
 
       {/* Personal / Business ledger toggle */}
       <div className="flex items-center gap-2">

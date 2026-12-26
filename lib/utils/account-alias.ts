@@ -146,6 +146,10 @@ const COMMON = new Set('bank account akaun card save saving savings invest inves
 const spaced = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim()} `
 const says = (text: string, terms: string[]) => { const t = spaced(text); return terms.some(x => !TOO_GENERIC.has(x) && (/[一-鿿]/.test(x) ? t.includes(x) : t.includes(` ${x} `))) }
 
+/** A line without the names of banks and wallets: "LIM AH KOW MAYBANK" is still Lim Ah Kow. */
+export const withoutBanks = (text: string) => ALIAS_GROUPS.flat().filter(x => x.length >= 3 && !/[^a-z ]/.test(x) && x !== 'boost').sort((a, b) => b.length - a.length).reduce((t, x) => t.replaceAll(` ${x} `, ' '), spaced(text)).trim()
+/** The account's own name stands in the text, not only its bank's: "MBB" on a line is not my "Maybank Trade". */
+export const namesItself = (text: string, a: AccountLite) => says(text, withoutBanks(`${a.name} ${a.institution ?? ''}`).split(' ').filter(w => w.length >= 4 && !COMMON.has(w)))
 /** Any bank or wallet we know the name of. */
 export const namesAnyBank = (text: string) => ALIAS_GROUPS.some(g => says(text, g))
 

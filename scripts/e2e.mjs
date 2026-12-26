@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { createHmac, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
 
 const APP = 'http://localhost:3100', DB = 'http://127.0.0.1:54321', UID = '11111111-1111-4111-8111-111111111111'
 const up = () => fetch(`${APP}/login`).then(r => r.ok, () => false)
@@ -135,6 +136,46 @@ try {
   await keep(await from('E-Wallet', [line('Teh', 2.2)], { account_number: '0123454321' }))
   assert.equal((await db('accounts?select=account_number&name=eq.E-Wallet'))[0].account_number, '4321', 'learned from the statement')
   done('a statement is recognised by its account number')
+
+  // ── a real PDF: read without the AI, proved by its balances, and a second file that prints the same days books nothing twice ──
+  const dmy = d => d.split('-').reverse().join('/'), rm = n => n.toFixed(2)
+  const paperPdf = async (rows, opening) => {      // rows: [date, words, more words, out, in]
+    const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), page = doc.addPage([595, 842])
+    const put = (x, y, text, right) => page.drawText(text, { x: right ? x - font.widthOfTextAtSize(text, 7) : x, y: 842 - y, size: 7, font })
+    put(40, 40, 'CIMB Bank Berhad'); put(40, 60, `Statement Date ${dmy(day(-1))}`); put(40, 80, `Account No 70-${randomUUID().replace(/\D/g, '').slice(0, 5).padEnd(5, '1')}8899`)
+    for (const [x, t] of [[50, 'Date'], [137, 'Description'], [316, 'Withdrawal'], [381, 'Deposits'], [502, 'Balance']]) put(x, 120, t)
+    let y = 140, left = opening
+    put(80, y, 'OPENING BALANCE'); put(550, y, rm(left), true)
+    for (const [d, words, more, out, into] of rows) { left += (into ?? 0) - (out ?? 0); y += 20; put(37, y, `${dmy(d)} ${words}`); put(out ? 364 : 425, y, rm(out ?? into), true); put(550, y, rm(left), true); if (more) put(81, y += 9, more) }
+    put(300, y + 30, 'CLOSING BALANCE'); put(550, y + 30, rm(left), true)
+    return new File([await doc.save()], 's.pdf', { type: 'application/pdf' })
+  }
+  const send = async (file, type = 'pdf') => { const fd = new FormData(); fd.set('type', type); fd.set('file', file); const r = await app('/api/ingest', { method: 'POST', body: fd }); return { status: r.status, ...(await r.json()) } }
+  await db('accounts', { method: 'POST', body: JSON.stringify([{ user_id: UID, name: 'House Bank', institution: 'CIMB Bank', account_type: 'bank', balance: 0 }]) })
+  const october = [[day(-40), 'DUITNOW TO ACCOUNT', 'KEDAI JAGUNG SDN BHD', 365], [day(-35), 'DUITNOW TO ACCOUNT', 'TAN AH KOW', null, 2000], [day(-33), 'I-PYMT TO LOAN/FINANCING', '', 1200]]
+  const p1 = await send(await paperPdf(october, 500))
+  assert.deepEqual([p1.noAi, p1.reconcile?.diff, p1.detectedAccount?.name], [true, 0, 'House Bank'], JSON.stringify(p1).slice(0, 300))
+  assert.deepEqual(p1.transactions.map(t => [t.type, t.amount, t.expense_category, t.to_account_name]), [['expense', 365, 'other_expense', null], ['transfer', 2000, null, 'House Bank'], ['expense', 1200, 'loan_repayment', null]])
+  await keep(p1); assert.equal(await balance('House Bank'), 435, 'without a closing balance the rows move it: −365 + 2,000 − 1,200')
+  const p2 = await send(await paperPdf([...october, [day(-3), 'DUITNOW TO ACCOUNT', 'KEDAI JAGUNG SDN BHD', 365]], 500))
+  assert.deepEqual([p2.transactions.length, p2.duplicates.length + p2.suspected.length], [1, 3], 'a longer file over the same days: only its new line')
+  // the AI once read the same paper in its own words
+  const aiRead = await upload(statement([line('Jagung kernel shop', 365, { transaction_date: day(-40) }), line('Another shop', 365, { transaction_date: day(-20) })], { bank_name: 'CIMB Bank', statement_period_start: day(-45), statement_period_end: day(-15) }))
+  assert.deepEqual([aiRead.noAi, aiRead.transactions.map(t => t.merchant_name), aiRead.suspected.map(t => t.merchant_name)], [undefined, ['Another shop'], ['Jagung kernel shop']])
+  done('a bank PDF is read without AI, and two files with the same days book once')
+
+  // ── the Excel template (here as .csv) ──
+  const sheet = text => send(new File([text], 't.csv', { type: 'text/csv' }), 'sheet')
+  const typedSheet = `日期,说明,出（花掉）,进（收到）,我的户口,另一个户口,分类,个人或生意\n${dmy(day(-2))},Nasi kandar pagi,8.35,,House Bank,,吃,\n,Simpan,50,,,E-Wallet,,\n,Kotak,61.7,,,,,生意`
+  const t1 = await sheet(typedSheet)
+  assert.deepEqual([t1.noAi, t1.transactions?.map(t => [t.type, t.amount, t.account_name, t.to_account_name, t.expense_category, t.ledger])], [true, [['expense', 8.35, 'House Bank', null, 'restaurant', 'personal'], ['transfer', 50, 'House Bank', 'E-Wallet', null, 'personal'], ['expense', 61.7, 'House Bank', null, 'other_expense', 'business']]], JSON.stringify(t1).slice(0, 300))
+  assert.equal((await post('/api/ingest/save', { batchId: t1.batchId, transactions: t1.transactions, createAccount: null, statementSync: null })).insertedIds.length, 3)
+  const t2 = await sheet(`${typedSheet}\n,Teh,2.15,,,,,`)
+  assert.deepEqual([t2.transactions.map(t => t.description), t2.suspected.length], [['Teh'], 3], 'the same file with one line more: only that line')
+  const t3 = await sheet('日期,说明,出,进,我的户口\nabc,x,5,,House Bank'), t4 = await sheet(`日期,说明,出,进,我的户口\n${day(-2)},x,5,,No Such Bank`)
+  assert.deepEqual([t3.status, t4.status], [422, 422]); assert.match(t3.error, /第 2 行/); assert.match(t4.error, /No Such Bank/)
+  assert.equal((await keep(await send(await paperPdf([[day(-2), 'DUITNOW QR', 'NASI KANDAR ABU', 8.35]], 100)))).mergedManual, 1, 'the statement that comes later finds the typed line')
+  done('the Excel template is read without AI, and never books twice')
 
   // ── what the AI could not read is asked, not guessed ──
   const holes = await upload(statement([line('No date', 9, { transaction_date: null }), line('Wrong way round', 9, { transaction_date: `${year - 1}-01-02` }), line('Text amount', '1,234.50'), line('No amount', null), line('Fine', 3)]))

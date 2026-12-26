@@ -10,17 +10,24 @@ import {
   parseInvestmentStatement,
   cleanTrades,
   type ParsedTransaction,
+  type ParseResult,
 } from '@/lib/ai/parser'
 import { sha256Hex, splitKnown } from '@/lib/utils/dedup'
 import { last4, resolveAccountName, pickAccount, type AccountLite } from '@/lib/utils/account-alias'
-import { normalizeStatementTransfers } from '@/lib/utils/transfer-match'
+import { asLastTime, normalizeStatementTransfers } from '@/lib/utils/transfer-match'
+import { pdfWords } from '@/lib/utils/pdf-text'
+import { readTng } from '@/lib/utils/tng'
+import { readStatementText } from '@/lib/utils/statement-text'
+import { readSheet } from '@/lib/utils/sheet-read'
+import { loadBooks } from '@/lib/supabase/books'
+import { todayMY } from '@/lib/utils/date'
 import { bookAround, joinNew, loadMe } from '@/lib/utils/match-book'
 import { enrichCategories } from '@/lib/utils/merchant-memory'
 import { applyCategoryRules } from '@/lib/utils/category-rules'
 import type { CandidateAccount } from '@/lib/types/ingest.types'
 import { reconcile, holdingFromTrades } from '@/lib/utils/money'
 import { must } from '@/lib/utils/must'
-import { accountBooks } from '@/lib/utils/books'
+import { accountBooks, whose } from '@/lib/utils/books'
 import { tidyKey } from '@/lib/utils/tidy'
 import { alertOwner } from '@/lib/notifications/alert'
 import { aiAllowed } from '@/lib/ai/limit'
@@ -54,11 +61,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
   }
 
-  if (!(await aiAllowed(user.id))) {
-    const { L } = await getServerTranslations()
-    return NextResponse.json({ success: false, error: L('今天读的单据太多了，请明天再试') }, { status: 429 })
-  }
-
   let formData: FormData
   try {
     formData = await request.formData()
@@ -78,7 +80,7 @@ export async function POST(request: NextRequest) {
   let fileBuffer: Buffer | null = null
   let fileHash: string | null = null
   let fileName: string | null = null
-  const isFileType = type === 'image' || type === 'pdf' || type === 'investment'
+  const isFileType = type === 'image' || type === 'pdf' || type === 'investment' || type === 'sheet'
 
   if (isFileType) {
     const file = formData.get('file') as File | null
@@ -109,10 +111,34 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  let parseResult
+  // A statement the computer can read by itself costs nothing and is proved to the sen; only the rest is for the AI
+  let parseResult: ParseResult | null = null
+  if (type === 'pdf' && fileBuffer && (formData.get('file') as File).type === 'application/pdf') {
+    const pages = await pdfWords(fileBuffer), mine = me.accounts.map(a => last4(a.account_number)).filter(Boolean)
+    const read = pages && (readTng(pages, todayMY()) ?? readStatementText(pages, todayMY(), mine))
+    if (read) parseResult = { success: true, source: 'pdf', noAi: true, ...read }
+  }
+  // The Excel template, or a table a bank lets me download: never the AI
+  if (type === 'sheet') {
+    const { L } = await getServerTranslations()
+    const no = (error: string) => NextResponse.json({ success: false, error }, { status: 422 })
+    const [{ isBusiness }, { data: custom }] = await Promise.all([loadBooks(supabase, user.id), supabase.from('custom_categories').select('slug, label, kind').eq('user_id', user.id)])
+    const read = fileBuffer && readSheet(fileBuffer, { today: todayMY(), account: name => pickAccount(name, accounts)?.name ?? null, custom: custom ?? [], isBusiness })
+    if (!read) return no(L('这个表格里找不到日期和金额。请用我们的模板'))
+    if (read.bad.length) return no(L('第 {rows} 行的日期或金额看不懂，请改好再上传', { rows: read.bad.slice(0, 12).join('、') }))
+    if (read.unknown.length) return no(L('你没有叫「{names}」的户口。请改成名单里的名字，或先开这个户口', { names: read.unknown.slice(0, 5).join('、') }))
+    if (read.noAccount) return no(L('请在第一笔写「我的户口」，下面的可以留空'))
+    if (!read.rows.length) return no(L('表格里还没有填任何一笔'))
+    parseResult = { success: true, source: 'text', noAi: true, transactions: read.rows }
+  }
+  if (!parseResult && !(await aiAllowed(user.id))) {
+    const { L } = await getServerTranslations()
+    return NextResponse.json({ success: false, error: L('今天读的单据太多了，请明天再试') }, { status: 429 })
+  }
 
   // ─── Text ─────────────────────────────────────────────────
-  if (type === 'text') {
+  if (parseResult) { /* read already */ }
+  else if (type === 'text') {
     const content = formData.get('content') as string
     if (!content?.trim()) {
       return NextResponse.json({ success: false, error: 'content is required for text' }, { status: 400 })
@@ -322,6 +348,7 @@ export async function POST(request: NextRequest) {
     // its first word, and an account whose number is not known yet before one that has another number.
     const byNumber = me.accounts.filter(a => printed && last4(a.account_number) === printed)
     let match = byNumber.length === 1 ? byNumber[0] : null
+    if (info.account_type === 'ewallet') match ??= me.accounts.find(a => a.id === pickAccount(info.bank_name, me.accounts)?.id) ?? null      // "Touch 'n Go" is "TNG eWallet"
     for (const list of [me.accounts.filter(a => !last4(a.account_number)), me.accounts]) for (const needle of [info.bank_name.toLowerCase(), bankShort.toLowerCase()].filter(Boolean)) {
       match ??= list.find(a => (a.institution ?? '').toLowerCase().includes(needle)) ?? list.find(a => a.name.toLowerCase().includes(needle)) ?? null
     }
@@ -368,18 +395,20 @@ export async function POST(request: NextRequest) {
   // a row into a transfer and the fingerprint includes the type.
   await applyCategoryRules(supabase, user.id, parseResult.transactions, stmtAccount)
 
+  // The same line as last month goes where I put it last month
+  const { data: past } = detectedAccount ? await must(supabase.from('transactions').select('type, account_name, to_account_name, ledger, merchant_name, description, income_category')
+    .eq('user_id', user.id).eq('account_name', detectedAccount.name).order('transaction_date', { ascending: false }).order('id').limit(1000)) : { data: [] }
+  if (stmtAccount) asLastTime(parseResult.transactions, past ?? [], stmtAccount, me)
+
   // Whose account is this? Used for both: each line goes where that merchant went last time, else where the AI thinks
-  let suggestedLedger: 'personal' | 'business' | 'both' | null = null
+  let suggestedLedger: 'personal' | 'business' | 'both' | null = type === 'sheet' ? 'both' : null      // the sheet says it line by line
   if (detectedAccount) {
     const { name } = detectedAccount
-    const { data: past } = await must(supabase.from('transactions').select('type, account_name, ledger, merchant_name, description')
-      .eq('user_id', user.id).eq('account_name', name).neq('type', 'transfer')
-      .order('transaction_date', { ascending: false }).order('id').limit(500))
-    const books = accountBooks(me.all, past ?? [])
-    if (past?.length || me.all.some(a => a.name === name && a.ledger)) suggestedLedger = books.isMixed(name) ? 'both' : books.isBusiness(name) ? 'business' : 'personal'
+    const spent = (past ?? []).filter(p => p.type !== 'transfer'), books = accountBooks(me.all, spent)
+    if (spent.length || me.all.some(a => a.name === name && whose(a))) suggestedLedger = books.isMixed(name) ? 'both' : books.isBusiness(name) ? 'business' : 'personal'
     if (suggestedLedger === 'both') {
       const before = new Map<string, 'personal' | 'business'>()
-      for (const p of [...past ?? []].reverse()) before.set(tidyKey(p), p.ledger)
+      for (const p of spent.reverse()) before.set(tidyKey(p), p.ledger)
       for (const t of parseResult.transactions) t.ledger = before.get(tidyKey(t)) ?? t.ledger
     }
   }
@@ -390,12 +419,12 @@ export async function POST(request: NextRequest) {
   let duplicates: ParsedTransaction[] = []
   let suspected: ParsedTransaction[] = []
 
-  if (type === 'pdf' || type === 'image') {
+  if (type === 'pdf' || type === 'image' || type === 'sheet') {
     const rows = parseResult.transactions.map(t => stmtAccount && !isIncomingTransfer(t) ? { ...t, account_name: stmtAccount } : t)   // where they will be booked
-    const { fresh: unseen, known } = await splitKnown(supabase, user.id, rows, type === 'pdf' ? stmtAccount : null)
+    const { fresh: unseen, known, alike } = await splitKnown(supabase, user.id, rows, type === 'pdf' ? stmtAccount : null)
     fresh = unseen
     duplicates = known.filter(t => t.reference_number)     // the bank's own number: certain
-    suspected = known.filter(t => !t.reference_number)     // same day, amount and words: the user may say otherwise
+    suspected = [...known.filter(t => !t.reference_number), ...alike]     // same day, amount and words, or printed by another file too: the user may say otherwise
 
     // The other half is in the book already (bank A's statement came weeks ago): show the line as what it is
     for (const m of joinNew(fresh, await bookAround(supabase, user.id, fresh.map(t => t.transaction_date), me.all), type === 'pdf' ? stmtAccount : null, me)) {
@@ -406,7 +435,7 @@ export async function POST(request: NextRequest) {
     const info = type === 'pdf' ? parseResult.accountInfo : null
     const { data: batch } = await supabase.from('import_batches').insert({
       user_id: user.id,
-      source_type: type,
+      source_type: type === 'sheet' ? 'text' : type,      // typed by a person: the bank's statement still has to confirm it
       file_name: fileName,
       file_hash: fileHash,
       statement_period_start: info?.statement_period_start ?? null,
@@ -422,7 +451,8 @@ export async function POST(request: NextRequest) {
   }
 
   // ─── Merchant memory, then Gemini, for what is still uncategorised ───
-  await enrichCategories(supabase, user.id, fresh)
+  await enrichCategories(supabase, user.id, fresh, type !== 'sheet')
+  for (const t of fresh) if (t.stall && t.expense_category === 'other_expense') t.expense_category = 'restaurant'
 
   // ─── Optional: save transactions to DB (legacy immediate-save path) ───────
   let savedIds: string[] = []
@@ -480,5 +510,6 @@ export async function POST(request: NextRequest) {
     candidateAccount,
     suggestedLedger,
     reconcile: check,
+    noAi: parseResult.noAi,
   })
 }

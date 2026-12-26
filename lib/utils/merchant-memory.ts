@@ -24,33 +24,37 @@ export async function enrichCategories(
   supabase: SupabaseClient,
   userId: string,
   rows: ParsedTransaction[],
+  askAi = true,
 ): Promise<void> {
   try {
-    const targets = rows.filter(needsCategory)
+    const targets = rows.filter(needsCategory), stalls = new Set(rows.filter(r => r.stall).map(r => merchantKey(r.merchant_name ?? '')))
     if (targets.length === 0) return
     const keys = [...new Set(targets.map(t => merchantKey(t.merchant_name!)))]
 
     // 1. Memory lookup
     const { data: known } = await supabase
       .from('merchant_categories')
-      .select('merchant_key, category')
+      .select('merchant_key, category, source')
       .eq('user_id', userId)
       .in('merchant_key', keys)
 
     const memory = new Map<string, string>()
     for (const r of known ?? []) {
-      if (isValidCategorySlug(r.category)) memory.set(r.merchant_key, r.category)
+      // a person's name on a stall is not a worker of mine, whatever the AI once thought
+      if (isValidCategorySlug(r.category) && !(r.source === 'ai' && r.category === 'staff_salary')) memory.set(r.merchant_key, r.category)
     }
 
     // 2. Gemini for merchants memory doesn't know
-    const unknown = keys.filter(k => !memory.has(k))
-    if (unknown.length > 0) {
+    const unknown = keys.filter(k => !memory.has(k) && !stalls.has(k))
+    if (askAi && unknown.length > 0) {
       const guessed = await aiGuessCategories(unknown)
       const inserts: Array<{ user_id: string; merchant_key: string; category: string; source: string }> = []
       for (const [k, cat] of guessed) {
         memory.set(k, cat)
         inserts.push({ user_id: userId, merchant_key: k, category: cat, source: 'ai' })
       }
+      // what the AI does not know either is not asked again every month
+      if (guessed.size > 0) for (const k of unknown) if (!guessed.has(k)) inserts.push({ user_id: userId, merchant_key: k, category: 'other_expense', source: 'ai' })
       if (inserts.length > 0) {
         // ignoreDuplicates → AI never overwrites a user-confirmed mapping
         await supabase.from('merchant_categories').upsert(inserts, { ignoreDuplicates: true })
