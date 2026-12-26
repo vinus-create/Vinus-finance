@@ -5,9 +5,17 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.124'
+export const APP_VERSION = '1.125'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.125',
+    date: '2026-12-26',
+    title: '👛 Touch \'n Go 再少问一点 AI',
+    changes: [
+      '🛍️ GWP 开头的网购、过路费、便利店、Apple 付款，电脑自己认得分类，不用问 AI',
+    ],
+  },
   {
     version: '1.124',
     date: '2026-12-26',

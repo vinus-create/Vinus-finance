@@ -9,6 +9,9 @@ import { linesOf, type PdfWord } from './pdf-text'
 
 type Row = { go: boolean; date: string; type: string; ref: string; words: string; amount: number; balance: number | null; sign: 1 | -1 }
 
+/** Names nobody has to ask an AI about. GWP and a long number: a web shop, with a new number every time. */
+const SURE: Array<[RegExp, ParsedTransaction['expense_category']]> = [[/^GWP\d{10}/, 'shopee'], [/^(PLUS|JPP)\b|\btol(l|)\b|RFID/i, 'tol'], [/^(99 ?SPEEDMART|7-?ELEVEN|FAMILYMART)/i, 'grocery'], [/^APPLE\b/i, 'subscription']]
+
 /** Where each column ends, in points: date, status, type, reference, description, details, amount; the balance is the rest. The heading says it better. */
 const ENDS = [75, 135, 225, 290, 455, 650, 745], HEADING = [/^Status/, /^Transaction/, /^Reference/, /^Description/, /^Details/, /^Amount/, /Balance$/]
 const DATE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
@@ -113,7 +116,8 @@ export function readTng(pages: PdfWord[][], today: string): { transactions: Pars
     const line = { ...base, amount: r.amount, description: words, merchant_name: words, reference_number: r.ref || null, transaction_date: r.date, expense_category: null, income_category: null }
     if (own) return { ...line, description: text.trim(), type: 'transfer', ...(r.sign === 1 && { account_name: '', to_account_name: ACCOUNT }) }
     if (r.sign === 1) return { ...line, type: 'income', income_category: /refund/i.test(text) ? 'refund' : /cash ?back|reward|promo|incentive/i.test(text) ? 'cashback' : 'other_income' }
-    return { ...line, type: 'expense', expense_category: 'other_expense', ...(/duitnow qr/i.test(r.type) && r.amount <= 30 && { stall: true as const }) }
+    const sure = SURE.find(([name]) => name.test(words))?.[1]
+    return { ...line, type: 'expense', expense_category: sure ?? 'other_expense', ...(!sure && /duitnow qr/i.test(r.type) && r.amount <= 30 && { stall: true as const }) }
   })
   const months = new Map<string, Row[]>()
   for (const r of earned) months.set(r.date.slice(0, 7), [...months.get(r.date.slice(0, 7)) ?? [], r])
