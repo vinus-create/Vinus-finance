@@ -102,7 +102,7 @@ export default async function DashboardPage({ searchParams }: Props) {
 
   // ── My own money, booked twice or as income ───────────────
   const todo = ownMoneyTodo(await withPrinter(supabase, txns, me.all), me)
-  const moving = todo.twice.length + todo.single.length, asking = todo.ask.length
+  const moving = todo.twice.length + todo.single.length, asking = todo.ask.length + todo.same.length
 
   // ── 12 months ─────────────────────────────────────────────
   const byMonth = new Map<string, TxnLite[]>()

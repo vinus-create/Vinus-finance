@@ -6,7 +6,7 @@ import { bookAround, joinNew, loadMe } from '@/lib/utils/match-book'
 import { detectAndRecordLoanPayments, type InsertedTxnLite } from '@/lib/utils/loan-payment-detect'
 import { pickAccount, type AccountLite } from '@/lib/utils/account-alias'
 import type { IngestSaveRequest, SaveTransactionRow } from '@/lib/types/ingest.types'
-import { matchManualEntries, type ManualRow } from '@/lib/utils/manual-match'
+import { matchManualEntries } from '@/lib/utils/manual-match'
 import { must } from '@/lib/utils/must'
 import { alertOwner } from '@/lib/notifications/alert'
 import { getServerTranslations } from '@/lib/i18n/server'
@@ -130,12 +130,12 @@ async function save(request: NextRequest) {
   if (toInsert.length > 0) {
     let book = await bookAround(supabase, user.id, toInsert.map(t => t.transaction_date), me.all)
 
-    // Typed in by hand (app or Telegram) and now printed on the statement: keep the typed
+    // Typed in by hand, sent to Telegram or read from a receipt, and now printed on the statement: keep the typed
     // row, move it to the bank's account and date, and do not insert it a second time.
     const stmt = me.all.find(a => a.is_active && a.name === statement)
     if (statement && stmt) {
       const incomingHashes = new Set(rows.map(t => computeDedupHash(user.id, t.account_name, t.transaction_date, t.type, t.amount, t.reference_number ?? null, t.description || null)))
-      const typed = matchManualEntries(toInsert.filter(t => !t.is_duplicate_override), book as ManualRow[], {
+      const typed = matchManualEntries(toInsert.filter(t => !t.is_duplicate_override), book, {
         account: statement, accountIsCash: stmt.account_type === 'cash', lastStatementDate: stmt.last_statement_date, incomingHashes,
       })
       for (const m of typed.merges) {

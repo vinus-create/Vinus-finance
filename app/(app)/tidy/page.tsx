@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getCachedUser } from '@/lib/supabase/get-user'
 import PageHeader from '@/components/layout/PageHeader'
 import TidyClient from '@/components/tidy/TidyClient'
-import OwnMoney, { type OwnPlan } from '@/components/tidy/OwnMoney'
+import OwnMoney, { type AskPlan, type OwnPlan } from '@/components/tidy/OwnMoney'
 import { selectAll } from '@/lib/utils/select-all'
 import type { TidyRow } from '@/lib/utils/tidy'
 import { BOOK_COLUMNS, loadMe, withPrinter, type BookRow } from '@/lib/utils/match-book'
@@ -31,7 +31,7 @@ export default async function TidyPage() {
   ])
 
   const todo = ownMoneyTodo(await withPrinter(supabase, book, me.all), me)
-  const sure = [...todo.twice.map(mergePlan), ...todo.single.map(r => singlePlan(r, me))] as OwnPlan[], ask = todo.ask.map(mergePlan) as OwnPlan[]
+  const sure = [...todo.twice.map(mergePlan), ...todo.single.map(r => singlePlan(r, me))] as OwnPlan[], ask = [...todo.ask.map(mergePlan), ...todo.same] as AskPlan[]
   const own = new Set([...sure, ...ask].flatMap(p => [p.keep, ...p.drop].map(r => r.id)))
   const rest = rows.filter(r => !own.has(r.id))      // asked once, not twice
 

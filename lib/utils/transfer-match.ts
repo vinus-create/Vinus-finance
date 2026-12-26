@@ -1,5 +1,6 @@
 import type { ParsedTransaction } from '@/lib/ai/parser'
 import { namesAccount, namesAnyBank, type AccountLite } from '@/lib/utils/account-alias'
+import { typedTwice, type Twice } from '@/lib/utils/manual-match'
 
 // One movement of my own money shows up twice: "out" on bank A's statement and "in" on bank B's, often weeks apart,
 // and maybe a third time because I typed it in when I did it. Here the lines find each other and become one transfer.
@@ -172,11 +173,12 @@ export function findMovements<T extends Leg>(rows: T[], me: Me, old: (r: T) => b
 
 /**
  * What is still wrong in the book: my own money that is there twice, or once as income or spending. ask: only a person can say.
- * is_duplicate_override is a person's "no, these are two things".
+ * same: not my own money, one payment that is there typed and printed; also asked. is_duplicate_override is a person's "no, these are two things".
  */
-export function ownMoneyTodo<T extends Leg & { is_duplicate_override?: boolean | null }>(rows: T[], me: Me): { twice: Movement<T>[]; ask: Movement<T>[]; single: T[] } {
-  const open = rows.filter(r => !r.is_duplicate_override), found = findMovements(open, me), paired = new Set(found.flatMap(m => m.rows))
-  return { twice: found.filter(m => m.sure), ask: found.filter(m => !m.sure), single: open.filter(r => !paired.has(r) && isOwnMoney(r, me)) }
+export function ownMoneyTodo<T extends Leg & { is_duplicate_override?: boolean | null }>(rows: T[], me: Me): { twice: Movement<T>[]; ask: Movement<T>[]; single: T[]; same: Twice<T>[] } {
+  const open = rows.filter(r => !r.is_duplicate_override), found = findMovements(open, me), used = new Set(found.flatMap(m => m.rows))
+  const single = open.filter(r => !used.has(r) && isOwnMoney(r, me)); single.forEach(r => used.add(r))
+  return { twice: found.filter(m => m.sure), ask: found.filter(m => !m.sure), single, same: typedTwice(open.filter(r => !used.has(r))) }
 }
 
 export interface OwnFix { patch: { type: 'transfer'; account_name: string; to_account_name: string | null; expense_category: null; income_category: null; is_tax_deductible: false } }

@@ -5,9 +5,20 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.121'
+export const APP_VERSION = '1.122'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.122',
+    date: '2026-12-26',
+    title: '🧾 同一笔钱不会记两次',
+    changes: [
+      '🧾 你手记的、拍收据存的，之后导入对账单会自动合成一笔；对账单没写名字也认得到（例如电费只写「DR-ECP」）',
+      '❓ 付钱的户口和名字都不一样、不能确定的，不会乱合，「一分钟整理」会问你是不是同一笔',
+      '📅 先导入新的月份、后来才补旧的月份，手记的也对得上',
+      '✏️ 改交易的名字或类别时，会留着银行原来的字，同一段日子的对账单再导入也不会重复',
+    ],
+  },
   {
     version: '1.121',
     date: '2026-12-26',

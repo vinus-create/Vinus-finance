@@ -98,6 +98,21 @@ try {
   assert.deepEqual([await booked(321), await money()], [[['transfer', 'E-Wallet', 'Maybank Savings', day(-6)]], [w0 - 96775, m0 + 96125]], 'typed once, printed twice: one row')
   done('a transfer between my own accounts is one row, whichever way it comes in')
 
+  // ── scanned on the day, typed on the day, and weeks later the statement prints them all ──
+  const seen = async amount => (await db(`transactions?select=id,merchant_name,description,account_name,expense_category&user_id=eq.${UID}&amount=eq.${amount}&order=id`))
+  const scan = async (name, amount) => { const read = await upload(line(name, amount, { account_name: 'Cash', expense_category: 'grocery', transaction_date: day(-4) }), 'image'); return (await post('/api/ingest/save', { batchId: read.batchId, transactions: read.transactions, createAccount: null, statementSync: null })).insertedIds[0] }
+  const receipt = await scan('KEDAI HIJAU SDN BHD', 73.6); await scan('TILL BRAND', 47.2)
+  await db('transactions', { method: 'POST', body: JSON.stringify([{ user_id: UID, type: 'expense', amount: 118, account_name: 'E-Wallet', merchant_name: 'TNB', description: 'TNB', expense_category: 'electricity_tnb', transaction_date: day(-4), ledger: 'personal' }]) })
+  const paper = () => from('E-Wallet', [line('KEDAI HIJAU-PENANG', 73.6), line('REST SAYUR', 47.2, { transaction_date: day(-4) }), line('DR-ECP', 118, { transaction_date: day(-4) })])
+  assert.equal((await keep(await paper())).mergedManual, 2)
+  assert.deepEqual(await seen(73.6), [{ id: receipt, merchant_name: 'KEDAI HIJAU SDN BHD', description: 'KEDAI HIJAU-PENANG', account_name: 'E-Wallet', expense_category: 'grocery' }], 'the scanned row, so its photo too')
+  assert.deepEqual((await seen(118)).map(t => [t.merchant_name, t.description, t.expense_category]), [['TNB', 'DR-ECP', 'electricity_tnb']], 'the bank does not say TNB, the account and the day do')
+  assert.equal((await seen(47.2)).length, 2, 'typed as cash under another name: not joined on a guess')
+  const asks = await (await app('/tidy')).text()
+  assert.ok(asks.includes('这两笔是同一笔钱吗？') && asks.includes('TILL BRAND') && asks.includes('REST SAYUR'), 'asked instead')
+  assert.equal((await paper()).transactions.length, 0, 'the same statement again: every line is known')
+  done('a receipt or a typed payment is not booked again by the statement')
+
   // ── which account is this statement? the number says it ──
   await db(`accounts?name=eq.${encodeURIComponent('Maybank Savings')}`, { method: 'PATCH', body: JSON.stringify({ account_number: '1000-1234-5678' }) })
   const known = await from('Some Bank Berhad', [line('x', 1)], { account_number: 'XXXX XXXX 5678' })

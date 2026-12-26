@@ -107,8 +107,8 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
         .update({
           type,
           amount,
-          description: description || null,
-          merchant_name: description || null,
+          // The bank's own words (description) stay: a statement that overlaps finds its line by them. Only a transfer shows them, so there a new name goes in
+          ...(description !== (txn.merchant_name || txn.description || '') && { merchant_name: description || null, ...(type === 'transfer' && { description: description || null }) }),
           expense_category: type === 'expense' ? expenseCat : null,
           income_category: type === 'income' ? incomeCat : null,
           transaction_date: date,
