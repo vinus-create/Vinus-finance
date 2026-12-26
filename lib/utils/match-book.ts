@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { must } from './must'
 import { selectAll, selectIn } from './select-all'
-import { findMovements, myNames, type Leg, type Me, type Movement } from './transfer-match'
+import { findMovements, myNames, nameIn, type Leg, type Me, type Movement } from './transfer-match'
+import { namesAccount } from './account-alias'
 import type { Account as AccountRow } from '@/lib/types/app.types'
 
 type Account = AccountRow & { last_statement_date: string | null }
@@ -44,8 +45,37 @@ export async function bookAround(supabase: SupabaseClient, userId: string, days:
 /** New lines that are the other half of something in the book (or of each other). Only what is certain; old rows are never paired with old rows. */
 export function joinNew<N extends Omit<Leg, 'printedOn'>>(incoming: N[], book: BookRow[], statement: string | null, me: Me): Array<Omit<Movement<never>, 'rows' | 'sure'> & { fresh: N[]; old: BookRow | null }> {
   const legs: Array<Leg & { is: { fresh: N } | { old: BookRow } }> = [...incoming.map(t => ({ ...t, printedOn: statement, is: { fresh: t } })), ...book.map(r => ({ ...r, is: { old: r } }))]
-  return findMovements(legs, me, r => 'old' in r.is).flatMap(m => {
+  const joined = findMovements(legs, me, r => 'old' in r.is).flatMap(m => {
     const fresh = m.rows.flatMap(r => 'fresh' in r.is ? [r.is.fresh] : []), old = m.rows.flatMap(r => 'old' in r.is ? [r.is.old] : [])[0] ?? null
     return m.sure && fresh.length > 0 ? [{ from: m.from, to: m.to, fresh, old }] : []
+  })
+  return statement ? [...joined, ...viaHere(incoming.filter(t => !joined.some(j => j.fresh.includes(t))), book.filter(r => !joined.some(j => j.old === r)), statement, me)] : joined
+}
+
+/**
+ * A → B → C with one amount, and B's statement comes last: A and C were joined as "A → C" because nobody knew better. B prints
+ * it coming in and going out again, so that row was two movements. The row keeps the half its own bank printed.
+ */
+function viaHere<N extends Omit<Leg, 'printedOn'>>(lines: N[], book: BookRow[], here: string, me: Me): Array<{ from: string; to: string; fresh: N[]; old: BookRow | null }> {
+  const days = (a: Omit<Leg, 'printedOn'>, b: Omit<Leg, 'printedOn'>) => Math.round((Date.parse(b.transaction_date) - Date.parse(a.transaction_date)) / 86_400_000)
+  const same = (a: Omit<Leg, 'printedOn'>, b: Omit<Leg, 'printedOn'>) => Number(a.amount).toFixed(2) === Number(b.amount).toFixed(2) && (a.currency || 'MYR') === (b.currency || 'MYR')
+  /** the bank's words name this account of mine */
+  const says = (r: BookRow, name: string) => me.accounts.some(a => a.name === name && namesAccount(`${r.merchant_name ?? ''} ${r.description ?? ''} ${r.reference_number ?? ''}`, a))
+  /** my money, and the other end is this account or still unknown */
+  const fits = (t: N, end: string | null | undefined, other: string) => end ? end === other : !!nameIn(t, me.names)
+  const free = new Set(lines.filter(t => t.type === 'transfer'))
+  return book.flatMap(old => {
+    const from = old.account_name, to = old.to_account_name
+    if (old.type !== 'transfer' || !from || !to || from === here || to === here || old.is_duplicate_override || (old.printedOn !== from && old.printedOn !== to)) return []
+    const start = old.printedOn === from, end = start ? to : from
+    if (says(old, end) && !says(old, here)) return []      // "transfer to C" really went to C
+    for (const into of free) for (const out of free) {
+      if (into.to_account_name !== here || out.account_name !== here || into === out || !same(into, old) || !same(out, old)) continue
+      const wait = days(into, out), gap = start ? days(old, into) : days(out, old)
+      if (wait < 0 || wait > 4 || gap < -1 || gap > 4 || !fits(into, into.account_name, from) || !fits(out, out.to_account_name, to)) continue
+      free.delete(into); free.delete(out)
+      return [{ from, to: here, fresh: [into], old: start ? old : null }, { from: here, to, fresh: [out], old: start ? null : old }]
+    }
+    return []
   })
 }

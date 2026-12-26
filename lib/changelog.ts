@@ -5,9 +5,17 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.122'
+export const APP_VERSION = '1.123'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.123',
+    date: '2026-12-26',
+    title: '🔄 钱经过三个户口，也接得对',
+    changes: [
+      '🔄 A 转给 B、B 再转给 C，数目一样：就算 B 的对账单最后才导入，也会记成「A → B」和「B → C」两笔',
+    ],
+  },
   {
     version: '1.122',
     date: '2026-12-26',

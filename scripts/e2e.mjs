@@ -96,6 +96,19 @@ try {
   await keep(await from('Maybank Savings', [line('FUND TRANSFER', 321, { type: 'income', income_category: 'other_income', expense_category: null, transaction_date: day(-6) })]))
   await keep(await from('E-Wallet', [line('DuitNow Transfer', 321, { transaction_date: day(-6) })]))
   assert.deepEqual([await booked(321), await money()], [[['transfer', 'E-Wallet', 'Maybank Savings', day(-6)]], [w0 - 96775, m0 + 96125]], 'typed once, printed twice: one row')
+  // through a third account, whose statement comes last
+  const mineIs = { description: 'DuitNow TAN AH KOW', merchant_name: 'TAN AH KOW' }, came = { ...mineIs, type: 'income', income_category: 'other_income', expense_category: null }
+  const banks = ['Bank A', 'E-Wallet', 'Maybank Savings'], before3 = await Promise.all(banks.map(balance))
+  await keep(await from('Bank A', [line('x', 432.1, { ...mineIs, transaction_date: day(-5) })]))
+  await keep(await from('Maybank Savings', [line('x', 432.1, { ...came, transaction_date: day(-4) })]))
+  const middle = () => from('E-Wallet', [line('x', 432.1, { ...came, transaction_date: day(-5) }), line('x', 432.1, { ...mineIs, transaction_date: day(-4) })])
+  await keep(await middle())
+  const route = async () => (await booked(432.1)).map(t => t.slice(0, 3)), two = [['transfer', 'Bank A', 'E-Wallet'], ['transfer', 'E-Wallet', 'Maybank Savings']]
+  assert.deepEqual(await route(), two, 'two movements, not one with two loose ends')
+  const again3 = await middle(); if (again3.transactions.length) await keep(again3)
+  assert.deepEqual(await route(), two, 'the same statement again: nothing new')
+  const moved3 = (await Promise.all(banks.map(balance))).map((b, i) => Math.round((b - before3[i]) * 100))
+  assert.deepEqual(moved3.slice(1), [0, 43210], 'it only passed through the middle')
   done('a transfer between my own accounts is one row, whichever way it comes in')
 
   // ── scanned on the day, typed on the day, and weeks later the statement prints them all ──
