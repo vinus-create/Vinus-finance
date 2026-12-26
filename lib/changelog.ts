@@ -5,9 +5,17 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.125'
+export const APP_VERSION = '1.126'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.126',
+    date: '2026-12-26',
+    title: '🔁 同一份对账单传两次，也只记一次',
+    changes: [
+      '🔁 同一份对账单重新下载再上传，就算 AI 第二次写的店名或日期不一样，也认得是同一笔',
+    ],
+  },
   {
     version: '1.125',
     date: '2026-12-26',

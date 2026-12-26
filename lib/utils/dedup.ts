@@ -85,6 +85,21 @@ export function lineKey(r: BookLine, account: string): string | null {
 }
 
 /**
+ * Which new lines did another file already print? old: what no new line matched word for word. A line that has nothing on its own
+ * day may stand a day or two off: when the other file covers that day, one of the two dates was misread.
+ */
+export function sameLines<T extends BookLine>(fresh: T[], old: Array<BookLine & { paper: Paper }>, account: string): Set<T> {
+  const rest = [...old], found = new Set<T>()
+  const share = (a: BookLine, b: BookLine) => [...words(a)].some(w => words(b).has(w))
+  const amountOf = (r: BookLine, day = r.transaction_date) => lineKey({ ...r, transaction_date: day, reference_number: null, description: null }, account)
+  const take = (r: T, hits: typeof rest) => { const hit = hits.find(o => share(o, r)) ?? hits[0]; if (hit) { rest.splice(rest.indexOf(hit), 1); found.add(r) } }
+  for (const r of fresh) take(r, rest.filter(o => amountOf(o) === amountOf(r) && printedBefore(r, o)))
+  for (const r of fresh) if (!found.has(r)) take(r, rest.filter(o => amountOf(o, '') === amountOf(r, '') && share(o, r)
+    && Math.abs(Date.parse(o.transaction_date) - Date.parse(r.transaction_date)) <= 3 * 86_400_000 && r.transaction_date >= o.paper.from && r.transaction_date <= o.paper.to))
+  return found
+}
+
+/**
  * Splits rows into those the book does not have yet and those it has. Of k identical lines on the paper, when the book holds
  * m of them, only k − m are new: two identical coffees on one day both come in, and neither comes in twice.
  */
@@ -102,6 +117,8 @@ export async function splitKnown<T extends BookLine>(supabase: SupabaseClient, u
     const found = new Map((await Promise.all([touching('account_name'), touching('to_account_name')])).flat().map(r => [r.id, r]))
     for (const r of found.values()) { const k = lineKey(r, account); if (k) inBook.set(k, [...inBook.get(k) ?? [], r]) }
   }
+  const first = new Map<string, string>()        // the first day of each file, for one that does not say where it starts
+  for (const r of [...inBook.values()].flat()) if (r.import_batch_id && !(first.get(r.import_batch_id)! <= r.transaction_date)) first.set(r.import_batch_id, r.transaction_date)
   let fresh: T[] = []
   const known: T[] = [], alike: T[] = []
   for (const r of rows) {
@@ -109,21 +126,16 @@ export async function splitKnown<T extends BookLine>(supabase: SupabaseClient, u
   }
   const left = [...inBook.values()].flat().filter(r => r.import_batch_id)
   if (statement && fresh.length && left.length) {
-    const papers = await papersOf(supabase, userId, left, statement), amountOf = (r: BookLine) => lineKey({ ...r, reference_number: null, description: null }, statement)
-    const old = left.flatMap(r => papers.has(r.import_batch_id!) ? [{ ...r, paper: papers.get(r.import_batch_id!)! }] : [])
-    fresh = fresh.filter(r => {
-      const k = amountOf(r), hits = old.filter(o => amountOf(o) === k && printedBefore(r, o))
-      const hit = hits.find(o => [...words(o)].some(w => words(r).has(w))) ?? hits[0]
-      if (hit) { old.splice(old.indexOf(hit), 1); alike.push(r) }
-      return !hit
-    })
+    const papers = await papersOf(supabase, userId, left, statement, first)
+    const again = sameLines(fresh, left.flatMap(r => papers.has(r.import_batch_id!) ? [{ ...r, paper: papers.get(r.import_batch_id!)! }] : []), statement)
+    alike.push(...fresh.filter(r => again.has(r))); fresh = fresh.filter(r => !again.has(r))
   }
   return { fresh, known, alike }
 }
 type BookIn = BookLine & { id: string; import_batch_id: string | null }
 
 /** The statements of `account` these rows came from. */
-async function papersOf(supabase: SupabaseClient, userId: string, rows: BookIn[], account: string): Promise<Map<string, Paper>> {
+async function papersOf(supabase: SupabaseClient, userId: string, rows: BookIn[], account: string, first: Map<string, string>): Promise<Map<string, Paper>> {
   const [batches, { data: mine }] = await Promise.all([
     selectIn<{ id: string; account_id: string | null; source_type: string; statement_period_start: string | null; statement_period_end: string | null; created_at: string }>(
       rows.map(r => r.import_batch_id!), part => supabase.from('import_batches').select('id, account_id, source_type, statement_period_start, statement_period_end, created_at').in('id', part)),
@@ -132,6 +144,7 @@ async function papersOf(supabase: SupabaseClient, userId: string, rows: BookIn[]
   return new Map(batches.flatMap(b => {
     if (b.source_type !== 'pdf' || (b.account_id && !mine?.some(a => a.id === b.account_id))) return []      // another bank printed that row
     const before = new Date(Date.parse(b.created_at) + (8 - 24) * 3_600_000).toISOString().slice(0, 10)      // the day it was downloaded, in Malaysia, may not have been over yet
-    return [[b.id, { from: b.statement_period_start ?? '9', to: [b.statement_period_end ?? '', before].sort()[0] }] as const]
+    const start = first.get(b.id)          // the day itself may stand half on the statement before
+    return [[b.id, { from: b.statement_period_start ?? (start ? new Date(Date.parse(start) + 86_400_000).toISOString().slice(0, 10) : '9'), to: [b.statement_period_end ?? '', before].sort()[0] }] as const]
   }))
 }
