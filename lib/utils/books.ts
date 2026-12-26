@@ -75,6 +75,11 @@ export function whereItWent(rows: BookRow[], isBusiness: IsBusiness) {
 }
 export type WhereItWent = ReturnType<typeof whereItWent>
 
+/** Accounts whose statements stop before the end of this month ("2026-09"): what the month shows of them is not everything. */
+export const notPrintedYet = (accounts: Array<{ name: string; is_active?: boolean; last_statement_date?: string | null }>, month: string, today: string) =>
+  month >= today.slice(0, 7) ? []      // this month's statements do not exist yet
+    : accounts.filter(a => a.is_active !== false && a.last_statement_date && a.last_statement_date < `${month}-28`).map(a => a.name)
+
 /** What a row does to its book: + in, − out, 0 stays inside. For totals per day. */
 export const signed = (r: BookRow & { way?: 'in' | 'out' }) => (r.currency ?? 'MYR') !== 'MYR' ? 0
   : r.type === 'income' || r.way === 'in' ? Number(r.amount) : r.type === 'expense' || r.way === 'out' ? -Number(r.amount) : 0

@@ -708,6 +708,9 @@ export const WORDS: Record<string, [string, string]> = {
   '💾 一键记录本月工资': ['💾 Record this month\'s salary', '💾 Rekod gaji bulan ini'],
   '记录后将在「交易记录」和「投资」中看到对应条目': ['You will find the entries under Transactions and Investments', 'Entri boleh dilihat di Transaksi dan Pelaburan'],
   // ── v1.120: two books, transfers that find each other ──
+  '不完整，还没导入：{names}': ['Not complete, still to import: {names}', 'Belum lengkap, belum diimport: {names}'],
+  '没有花费记录，导入对账单才看得到花在哪里': ['No spending recorded. Import the statements to see where it went', 'Tiada rekod perbelanjaan. Import penyata untuk lihat ke mana duit pergi'],
+  '、': [', ', ', '],
   '，': [', ', ', '],
   '个人': ['Mine', 'Peribadi'],
   '从': ['From', 'Dari'],

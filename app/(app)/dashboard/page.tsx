@@ -17,7 +17,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { monthName } from '@/lib/i18n'
 import { chosenBook } from '@/lib/supabase/books'
-import { accountBooks, billBook, ofBook, whereItWent } from '@/lib/utils/books'
+import { accountBooks, billBook, notPrintedYet, ofBook, whereItWent } from '@/lib/utils/books'
 import { BOOK_COLUMNS, loadMe, withPrinter, type BookRow } from '@/lib/utils/match-book'
 import { ownMoneyTodo } from '@/lib/utils/transfer-match'
 import { must } from '@/lib/utils/must'
@@ -191,7 +191,8 @@ export default async function DashboardPage({ searchParams }: Props) {
 
       <div className="mt-6"><MonthNav year={year} month={month} basePath="/dashboard" /></div>
 
-      <WhereItWent flow={whereItWent(all, isBusiness)} month={monthName(lang, selected)} book={book} hasBusiness={hasBusiness} L={L} />
+      <WhereItWent flow={whereItWent(all, isBusiness)} month={monthName(lang, selected)} book={book} hasBusiness={hasBusiness} L={L}
+        missing={{ business: notPrintedYet(accounts.filter(a => isBusiness(a.name)), selected, todayMY()), personal: notPrintedYet(accounts.filter(a => !isBusiness(a.name) && a.account_type !== 'investment'), selected, todayMY()) }} />
       <MoneyChart months={months} selected={selected} lang={lang} L={L}
         moved={book === 'business' ? { in: L('你放回'), out: L('拿给自己') } : { in: L('从生意'), out: L('放回生意') }} />
 

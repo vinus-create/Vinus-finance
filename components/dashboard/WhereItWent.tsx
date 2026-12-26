@@ -1,15 +1,16 @@
+import Link from 'next/link'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { ic } from '@/components/ui/icon'
 import type { Say } from '@/lib/i18n/say'
-import type { Book, WhereItWent as Flow } from '@/lib/utils/books'
+import { shortNames, type Book, type WhereItWent as Flow } from '@/lib/utils/books'
 
 const rm = (n: number) => `RM ${Math.round(Math.abs(n)).toLocaleString('en-MY')}`
 
 /** One month as a picture: what the shop earned, what it cost, what I took home, and where that went. */
-export default function WhereItWent({ flow: f, month, book, hasBusiness, L }: { flow: Flow; month: string; book: Book; hasBusiness: boolean; L: Say }) {
+export default function WhereItWent({ flow: f, month, book, hasBusiness, missing, L }: { flow: Flow; month: string; book: Book; hasBusiness: boolean; missing: { business: string[]; personal: string[] }; L: Say }) {
   const taken = Math.max(0, f.toMe), back = Math.max(0, -f.toMe)
 
-  const box = (name: string, own: { in: number; out: number; left: number }, fromOther: number, toOther: number, words: { from: string; to: string }) => {
+  const box = (name: string, own: { in: number; out: number; left: number }, fromOther: number, toOther: number, words: { from: string; to: string }, notYet: string[]) => {
     const all = Math.max(own.in + fromOther, own.out + toOther, 1)
     const parts = [
       { key: 'out', text: L('花掉'), n: own.out, colour: 'bg-orange-600' },
@@ -34,6 +35,11 @@ export default function WhereItWent({ flow: f, month, book, hasBusiness, L }: { 
             </li>
           ))}
         </ul>
+        {(notYet.length > 0 || (own.in === 0 && own.out === 0 && fromOther + toOther > 0)) && (
+          <Link href="/transactions?new=1&tab=pdf" className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-400">
+            <span>{notYet.length > 0 ? L('不完整，还没导入：{names}', { names: notYet.map(n => shortNames(n, null)[0]).join(L('、')) }) : L('没有花费记录，导入对账单才看得到花在哪里')}</span><span aria-hidden>→</span>
+          </Link>
+        )}
         {own.left < 0 && <p className="mt-2 text-xs font-medium text-red-600 dark:text-red-400">{L('比进来的多用了 {n}', { n: rm(own.left) })}</p>}
       </div>
     )
@@ -43,7 +49,7 @@ export default function WhereItWent({ flow: f, month, book, hasBusiness, L }: { 
   return (
     <section className="mx-4 mt-4 rounded-2xl border border-border bg-card p-4">
       <h2 className="mb-3 text-base font-bold">{L('{month}，钱去了哪里', { month })}</h2>
-      {book !== 'personal' && hasBusiness && box(L('🏪 生意'), f.business, back, taken, { from: L('你放回'), to: L('拿给自己') })}
+      {book !== 'personal' && hasBusiness && box(L('🏪 生意'), f.business, back, taken, { from: L('你放回'), to: L('拿给自己') }, missing.business)}
       {crossing && (
         <p className="my-3 flex justify-center">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white tabular-nums">
@@ -52,7 +58,7 @@ export default function WhereItWent({ flow: f, month, book, hasBusiness, L }: { 
         </p>
       )}
       {!crossing && book === 'all' && hasBusiness && <hr className="my-4 border-border" />}
-      {(book !== 'business' || !hasBusiness) && box(hasBusiness ? L('👤 个人') : L('这个月'), f.personal, taken, back, { from: L('从生意'), to: L('放回生意') })}
+      {(book !== 'business' || !hasBusiness) && box(hasBusiness ? L('👤 个人') : L('这个月'), f.personal, taken, back, { from: L('从生意'), to: L('放回生意') }, missing.personal)}
     </section>
   )
 }

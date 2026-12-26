@@ -23,6 +23,8 @@ interface Props {
   searchParams: Promise<{ month?: string; new?: string; q?: string }>
 }
 const money = (n: number) => `${n < 0 ? '−' : ''}RM ${Math.abs(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+/** Nothing on a day when my money only moved around */
+const dayTotal = (rows: Array<Parameters<typeof signed>[0]>) => { const n = rows.reduce((s, r) => s + signed(r), 0); return Math.abs(n) < 0.005 ? '' : money(n) }
 type Row = BookRow & { id: string; amount: number; description: string | null; merchant_name: string | null; transaction_date: string }
 
 export default async function TransactionsPage({ searchParams }: Props) {
@@ -160,9 +162,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                   {formatDate(dateStr)}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {money(groups[dateStr]!.reduce((s, txn) => s + signed(txn), 0))}
-                </p>
+                <p className="text-xs text-muted-foreground">{dayTotal(groups[dateStr]!)}</p>
               </div>
 
               {/* Transactions for this date */}

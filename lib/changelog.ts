@@ -5,9 +5,18 @@ export interface ChangelogEntry {
   changes: string[]
 }
 
-export const APP_VERSION = '1.120'
+export const APP_VERSION = '1.121'
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.121',
+    date: '2026-12-26',
+    title: '🧩 图表会说还缺哪一份对账单',
+    changes: [
+      '🧩 首页「钱去了哪里」：那个月还没导入的户口会写出来，按一下就去导入，不会以为生意没有收入',
+      '👀 交易页：那一天只有自己的钱搬家，就不再显示 RM 0.00',
+    ],
+  },
   {
     version: '1.120',
     date: '2026-12-26',
