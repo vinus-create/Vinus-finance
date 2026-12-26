@@ -26,6 +26,8 @@ npm run test:app    # the whole app, used the way a person uses it
 | | |
 |---|---|
 | Money rules (transfers, refunds, double imports) | `lib/utils/money.ts`, `lib/utils/dedup.ts` |
+| My own money: bank A says out, bank B says in, one row | `lib/utils/transfer-match.ts`, `lib/utils/match-book.ts` |
+| Two books, the shop's and mine | `lib/utils/books.ts`, `lib/supabase/books.ts` |
 | Business profit, shop settlements sent by HQ once a month | `lib/utils/pnl.ts`, `lib/utils/shops.ts`, `lib/utils/business-year.ts` |
 | Tax reliefs and the year's pack for the accountant | `lib/utils/tax-calc.ts`, `lib/utils/tax-auto.ts`, `lib/utils/tax-pack.ts` |
 | Cash for the next 90 days | `lib/utils/forecast.ts` |

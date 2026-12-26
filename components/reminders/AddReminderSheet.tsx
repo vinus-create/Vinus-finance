@@ -8,17 +8,19 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
-import type { Reminder } from '@/lib/types/app.types'
+import type { LedgerType, Reminder } from '@/lib/types/app.types'
 import { ic } from '@/components/ui/icon'
 
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   reminder?: Reminder   // present → edit mode
+  /** there is a business, and this database can keep whose payment it is (migration 006) */
+  twoBooks?: boolean
 }
 
 function blankForm() {
-  return { title: '', description: '', amount: '', due_date: '', frequency: 'monthly', notify_push: false, notify_email: false, days_before: 1 }
+  return { title: '', description: '', amount: '', due_date: '', frequency: 'monthly', notify_push: false, notify_email: false, days_before: 1, ledger: 'personal' as LedgerType }
 }
 
 function reminderToForm(r: Reminder) {
@@ -31,12 +33,13 @@ function reminderToForm(r: Reminder) {
     notify_push: r.notify_push,
     notify_email: r.notify_email,
     days_before: r.days_before ?? 1,
+    ledger: r.ledger ?? 'personal' as LedgerType,
   }
 }
 
-export default function AddReminderSheet({ open, onOpenChange, reminder }: Props) {
+export default function AddReminderSheet({ open, onOpenChange, reminder, twoBooks }: Props) {
   const router = useRouter()
-  const { t } = useLang()
+  const { t, L } = useLang()
   const isEdit = !!reminder
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -87,6 +90,7 @@ export default function AddReminderSheet({ open, onOpenChange, reminder }: Props
         notify_push: form.notify_push,
         notify_email: form.notify_email,
         days_before: form.days_before,
+        ...(twoBooks && { ledger: form.ledger }),
         updated_at: new Date().toISOString(),
       }
 
@@ -161,6 +165,18 @@ export default function AddReminderSheet({ open, onOpenChange, reminder }: Props
               <Input type="date" value={form.due_date} onChange={e => set('due_date', e.target.value)} className="h-10" />
             </div>
           </div>
+
+          {twoBooks && (
+            <div className="space-y-2">
+              <Label className="text-xs">{L('谁付？')}</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {([['personal', L('👤 个人')], ['business', L('🏪 生意')]] as const).map(([v, label]) => (
+                  <button key={v} type="button" onClick={() => set('ledger', v)} aria-pressed={form.ledger === v}
+                    className={`h-11 rounded-xl border text-sm font-medium ${form.ledger === v ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-border'}`}>{ic(label)}</button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Frequency */}
           <div className="space-y-2">

@@ -21,6 +21,7 @@ export interface ParsedTransaction {
   transaction_time?: string | null   // HH:MM (24h) if available on statement, else null
   account_name: string
   to_account_name?: string | null   // for internal transfers only
+  joins?: string                    // the day its other half was booked, from the other account's statement
   ledger: LedgerType
   is_tax_deductible: boolean
   confidence: number

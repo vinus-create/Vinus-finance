@@ -23,6 +23,8 @@ export interface PackInput {
   saved: Parameters<typeof mergeReliefs>[0]
   paid: Array<{ payment_type: string | null; installment: number; amount: number | string; payment_date: string | null }>
   months: Pnl[]
+  /** per month: what the owner took out of the business, less what was put back */
+  drawings: number[]
 }
 export interface TaxPack { files: Array<{ name: string; text: string }>; photos: Array<{ name: string; path: string }>; missing: number }
 
@@ -37,7 +39,7 @@ const table = (head: string[], rows: Array<Array<string | number>>, foot?: Array
 const nameOf = (r: PackRow) => r.merchant_name || r.description || ''
 const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim()
 
-export function taxPack({ year, lang, L, today, person, rows, saved, paid, months }: PackInput): TaxPack {
+export function taxPack({ year, lang, L, today, person, rows, saved, paid, months, drawings }: PackInput): TaxPack {
   const claim = rows.filter(r => r.type === 'expense' && r.ledger !== 'business' && (r.is_tax_deductible || r.tax_relief_id))
   const reliefOf = (r: PackRow) => EXPENSE_TO_RELIEF[r.expense_category as ExpenseCategory]
 
@@ -110,7 +112,8 @@ ${claim.length ? table([L('日期'), L('商家'), L('减免项目'), L('付了')
     ...(business ? [{ name: '3-business-profit.csv', text: toCsv([['MYR', ...months.map((_, i) => `${year}-${String(i + 1).padStart(2, '0')}`), 'Year'],
       across('Sales', p => p.revenue), across('Stock', p => -p.stock), across('Gross profit', p => p.gross), ...COST_LINES.map(l => across(costEn[l], p => -p.costs[l])), across('Net profit', p => p.net),
       ['Estimated (no bank statement yet)', ...months.map(p => p.estimated ? 'yes' : ''), ''],
-      across('Not in the profit: income tax', p => -p.outside.tax), across('Not in the profit: loans paid back', p => -p.outside.loan), across('Not in the profit: loans received', p => p.outside.borrowed)]) }] : []),
+      across('Not in the profit: income tax', p => -p.outside.tax), across('Not in the profit: loans paid back', p => -p.outside.loan), across('Not in the profit: loans received', p => p.outside.borrowed),
+      ['Not in the profit: owner\'s drawings (net)', ...drawings.map(n => -n), -drawings.reduce((a, b) => a + b, 0)]]) }] : []),
     { name: '4-all-transactions.csv', text: transactionsCsv(rows as unknown as Array<Record<string, unknown>>) },
   ]
   return { files, photos: rows.flatMap(r => photo.has(r.id) ? [{ name: photo.get(r.id)!, path: r.receipt_url! }] : []), missing: claim.filter(r => !photo.has(r.id)).length }

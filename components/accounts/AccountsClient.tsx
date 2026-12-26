@@ -4,24 +4,27 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import type { NetWorth } from '@/lib/utils/money'
-import type { Account } from '@/lib/types/app.types'
+import type { Account, Whose } from '@/lib/types/app.types'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { ACCOUNT_TYPE_CONFIG } from '@/lib/constants/accounts'
 import AccountCard from './AccountCard'
 import AddAccountSheet from './AddAccountSheet'
 import EmptyState from '@/components/ui/EmptyState'
 import { useFabAction } from '@/lib/hooks/useFabAction'
-import { IconTile, ic } from '@/components/ui/icon'
+import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   accounts: Account[]
   worth: NetWorth
+  /** both books on the screen: how much is in each */
+  split: { personal: number; business: number } | null
+  whose: Record<string, Whose>
 }
 
 const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const TYPE_ORDER = ['bank', 'ewallet', 'investment', 'cash', 'credit_card', 'other'] as const
 
-export default function AccountsClient({ accounts, worth }: Props) {
+export default function AccountsClient({ accounts, worth, split, whose }: Props) {
   const { t, L } = useLang()
   const [addOpen, setAddOpen] = useState(false)
   const [editAccount, setEditAccount] = useState<Account | undefined>()
@@ -69,6 +72,13 @@ export default function AccountsClient({ accounts, worth }: Props) {
             <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(have / (have + owe)) * 100}%` }} />
           </div>
         )}
+        {split && (
+          <div className="mt-3 grid grid-cols-2 gap-3 text-sm tabular-nums">
+            {([['👤', L('个人户口'), split.personal], ['🏪', L('生意户口'), split.business]] as const).map(([e, label, n]) => (
+              <p key={label}><span className="block text-xs text-muted-foreground"><Icon e={e} /> {label}</span><b className={n < 0 ? 'text-red-700' : ''}>{n < 0 && '−'}{rm(Math.abs(n))}</b></p>
+            ))}
+          </div>
+        )}
         {!worth.complete && (
           <Link href="/assets" className="mt-3 flex items-center gap-3 p-3 min-h-11 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300 text-xs">
             <IconTile e="🏠" className="size-9 text-base" />
@@ -112,6 +122,7 @@ export default function AccountsClient({ accounts, worth }: Props) {
                     <AccountCard
                       key={account.id}
                       account={account}
+                      whose={whose[account.name]}
                       onEdit={() => { setEditAccount(account); setAddOpen(true) }}
                     />
                   ))}
@@ -126,6 +137,7 @@ export default function AccountsClient({ accounts, worth }: Props) {
         open={addOpen}
         onOpenChange={(o) => { setAddOpen(o); if (!o) setEditAccount(undefined) }}
         account={editAccount}
+        whose={accounts.some(a => 'ledger' in a) ? editAccount ? whose[editAccount.name] : 'personal' : undefined}
       />
     </div>
   )

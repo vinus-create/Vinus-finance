@@ -12,10 +12,11 @@ import { ingestFile, saveImport } from '@/lib/utils/upload'
 
 type State = 'waiting' | 'reading' | 'ready' | 'duplicate' | 'failed' | 'saving' | 'saved'
 type Parsed = IngestMeta & { transactions: ParsedTransaction[]; detectedAccount: DetectedAccount | null }
-interface Item { file: File; state: State; note?: string; parsed?: Parsed; account: string; ledger: 'personal' | 'business' }
+interface Item { file: File; state: State; note?: string; parsed?: Parsed; account: string; ledger: 'personal' | 'business' | 'each' }
 
 const ICON: Record<State, string> = { waiting: '⏳', reading: '🔍', ready: '✅', duplicate: '🔁', failed: '⚠️', saving: '💾', saved: '🎉' }
 const NEW = '__new__'
+const NEXT = { personal: 'business', business: 'each', each: 'personal' } as const
 const AT_ONCE = 3
 
 const stmt = (p?: Parsed) => p?.detectedAccount ?? p?.candidateAccount ?? null
@@ -47,7 +48,7 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
         note: rows ? undefined : L('没有新的交易'),
         parsed,
         account: parsed.detectedAccount?.name ?? '',
-        ledger: parsed.suggestedLedger ?? (parsed.transactions.filter(t => t.ledger === 'business').length * 2 > rows ? 'business' : 'personal'),
+        ledger: parsed.suggestedLedger === 'both' ? 'each' : parsed.suggestedLedger ?? (parsed.transactions.filter(t => t.ledger === 'business').length * 2 > rows ? 'business' : 'personal'),
       })
     } catch (e) {
       patch(idx, { state: 'failed', note: e instanceof Error ? e.message : undefined })
@@ -82,14 +83,14 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
       const info = stmt(p)
       const payload: IngestSaveRequest = {
         batchId: p.batchId,
-        transactions: onAccount(p.transactions, parsedAs, account).map(t => ({ ...t, ledger: it.ledger })),
+        transactions: onAccount(p.transactions, parsedAs, account).map(t => it.ledger === 'each' ? t : { ...t, ledger: it.ledger }),
         createAccount: isNew ? p.candidateAccount : null,
-        statementSync: info ? { account_name: account, closing_balance: info.closing_balance, statement_date: info.statement_date ?? null } : null,
+        statementSync: info ? { account_name: account, closing_balance: info.closing_balance, statement_date: info.statement_date ?? null, last4: info.last4 } : null,
       }
       try {
         const { data } = await saveImport(payload, L)
         if (!data.success) throw new Error(data.error)
-        const extra = `${data.skippedDuplicates ? L('，跳过 {duplicates} 笔重复', { duplicates: String(data.skippedDuplicates) }) : ''}${data.mergedManual ? L('，{mergedManual} 笔和你手记的合并', { mergedManual: String(data.mergedManual) }) : ''}`
+        const extra = `${data.mergedTransfers ? L('，{n} 笔和另一个户口对上了', { n: String(data.mergedTransfers) }) : ''}${data.skippedDuplicates ? L('，跳过 {duplicates} 笔重复', { duplicates: String(data.skippedDuplicates) }) : ''}${data.mergedManual ? L('，{mergedManual} 笔和你手记的合并', { mergedManual: String(data.mergedManual) }) : ''}`
         patch(idx, { state: 'saved', note: data.warning ?? L('存了 {n} 笔{extra}', { n: String(data.insertedIds.length), extra }) })
       } catch (e) {
         patch(idx, { state: 'ready', note: L('没存成功：{x}', { x: e instanceof Error ? e.message : L('请再试') }) })
@@ -119,9 +120,9 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
                   </p>
                 </div>
                 {it.state === 'ready' && (
-                  <button onClick={() => patch(idx, { ledger: it.ledger === 'business' ? 'personal' : 'business' })} disabled={saving}
+                  <button onClick={() => patch(idx, { ledger: NEXT[it.ledger] })} disabled={saving}
                     aria-label={L('换个人或生意账本')} className="h-9 px-3 rounded-full border border-border text-xs whitespace-nowrap">
-                    {ic(it.ledger === 'business' ? L('🏪 生意') : L('👤 个人'))}
+                    {ic(it.ledger === 'business' ? L('🏪 生意') : it.ledger === 'personal' ? L('👤 个人') : L('两边都有'))}
                   </button>
                 )}
                 {it.state === 'failed' && (
@@ -131,7 +132,10 @@ export default function BatchImport({ files, onCancel, onSaved }: { files: File[
               {Math.abs(off) >= 0.01 && (
                 <p className="mt-2 text-xs text-amber-800 dark:text-amber-400">{L('和对账单差 RM {off}，可能漏读一笔。保存后请核对这份', { off: Math.abs(off).toFixed(2) })}</p>
               )}
-              {it.state === 'ready' && !it.parsed!.detectedAccount && (
+              {it.state === 'ready' && it.parsed!.detectedAccount?.other_number && (
+                <p className="mt-2 text-xs text-amber-800 dark:text-amber-400">{L('同一家银行，但号码不同：对账单是 ••••{printed}，你存的是 ••••{saved}', { printed: it.parsed!.detectedAccount.last4, saved: it.parsed!.detectedAccount.other_number })}</p>
+              )}
+              {it.state === 'ready' && (!it.parsed!.detectedAccount || it.parsed!.detectedAccount.other_number) && (
                 <select value={it.account} onChange={e => patch(idx, { account: e.target.value })} disabled={saving} aria-label={L('这份对账单是哪个户口')}
                   className={`mt-2 w-full h-11 px-3 text-sm rounded-xl border bg-background ${it.account ? 'border-border' : 'border-amber-500'}`}>
                   <option value="">{L('这是哪个户口？请选')}</option>

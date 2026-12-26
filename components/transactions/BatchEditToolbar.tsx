@@ -26,6 +26,20 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
     ...customCats.map(c => ({ value: c.slug, icon: c.icon, label: c.label })),
   ]
 
+  async function applyLedger(ledger: 'personal' | 'business', label: string) {
+    setBusy(true)
+    try {
+      const { data, error } = await createClient().from('transactions').update({ ledger }).in('id', [...selected]).neq('type', 'transfer').select('id')
+      if (error) { toast.error(L('更新失败')); return }
+      toast.success(L('{n} 笔 → {label}', { n: data?.length ?? 0, label }))
+      setPicking(false)
+      toggleActive()
+      router.refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function applyCategory(slug: string) {
     setBusy(true)
     try {
@@ -99,7 +113,7 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
             onClick={() => setPicking(true)}
             className="text-xs bg-emerald-700 text-white px-3 py-1.5 rounded-lg disabled:opacity-40"
           >
-            <Icon e="🏷️" />{' '}{L('改分类')}
+            <Icon e="🏷️" />{' '}{L('修改')}
           </button>
           <button
             disabled={busy || count === 0}
@@ -121,6 +135,12 @@ export default function BatchEditToolbar({ hasTxns }: { hasTxns: boolean }) {
       {picking && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-end" onClick={() => setPicking(false)}>
           <div className="w-full bg-card rounded-t-2xl p-4 max-h-[70dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <p className="text-sm font-semibold mb-3">{L('这些是谁的？')}</p>
+            <div className="mb-5 grid grid-cols-2 gap-2">
+              {([['personal', L('个人'), '👤'], ['business', L('生意'), '🏪']] as const).map(([value, label, icon]) => (
+                <button key={value} disabled={busy} onClick={() => applyLedger(value, label)} className="h-12 rounded-xl border border-border text-sm font-medium disabled:opacity-50"><Icon e={icon} /> {label}</button>
+              ))}
+            </div>
             <p className="text-sm font-semibold mb-3">{L('把选中的支出改为…')}</p>
             <div className="grid grid-cols-4 gap-1.5">
               {options.map(opt => (

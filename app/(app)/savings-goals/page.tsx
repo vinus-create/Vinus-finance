@@ -6,6 +6,7 @@ import { getServerTranslations } from '@/lib/i18n/server'
 import type { SavingsGoal } from '@/lib/types/app.types'
 import SavingsGoalsClient from './SavingsGoalsClient'
 import { nowMY } from '@/lib/utils/date'
+import { must } from '@/lib/utils/must'
 
 function monthsRemaining(targetDate: string): number {
   const { year, month } = nowMY()  // Malaysia calendar, not the server's UTC
@@ -22,8 +23,8 @@ export default async function SavingsGoalsPage() {
   const { t, L } = await getServerTranslations()
 
   const [{ data: goalsData }, { data: profile }] = await Promise.all([
-    supabase.from('savings_goals').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
-    supabase.from('profiles').select('date_of_birth').eq('id', user.id).single(),
+    must(supabase.from('savings_goals').select('*').eq('user_id', user.id).order('created_at', { ascending: false })),
+    must(supabase.from('profiles').select('date_of_birth').eq('id', user.id).single()),
   ])
 
   const goals = (goalsData ?? []) as SavingsGoal[]

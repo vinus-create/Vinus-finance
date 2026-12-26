@@ -9,6 +9,7 @@ import { selectAll } from '@/lib/utils/select-all'
 import { todayMY } from '@/lib/utils/date'
 import { findRecurring, type PaidRow } from '@/lib/utils/recurring'
 import { getServerTranslations } from '@/lib/i18n/server'
+import { must } from '@/lib/utils/must'
 
 export default async function BillsPage() {
   const { L } = await getServerTranslations()
@@ -17,20 +18,20 @@ export default async function BillsPage() {
   const supabase = await createClient()
 
   const [{ data: bills }, { data: loans }, { data: reminders }, paid] = await Promise.all([
-    supabase
+    must(supabase
       .from('monthly_bills')
       .select('*')
       .eq('user_id', user.id)
       .eq('is_active', true)
-      .order('due_day', { ascending: true }),
-    supabase
+      .order('due_day', { ascending: true })),
+    must(supabase
       .from('loans')
       .select('id, name, monthly_payment, next_payment_date, loan_type, lender_name')
       .eq('user_id', user.id)
       .eq('is_active', true)
       .gt('outstanding_balance', 0)
-      .order('monthly_payment', { ascending: false }),
-    supabase.from('reminders').select('title').eq('user_id', user.id).eq('status', 'active'),
+      .order('monthly_payment', { ascending: false })),
+    must(supabase.from('reminders').select('title').eq('user_id', user.id).eq('status', 'active')),
     selectAll<PaidRow>((from, to) => supabase
       .from('transactions')
       .select('merchant_name, description, amount, transaction_date, expense_category, account_name')

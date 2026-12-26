@@ -11,6 +11,8 @@ import DeleteTransactionButton from './DeleteTransactionButton'
 import EditTransactionSheet from './EditTransactionSheet'
 import type { ExpenseCategory, IncomeCategory, TransactionType, LedgerType } from '@/lib/types/app.types'
 import type { LangCode } from '@/lib/i18n'
+import { useLang } from '@/lib/i18n/LanguageProvider'
+import { shortNames, type Book } from '@/lib/utils/books'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Txn {
@@ -27,6 +29,8 @@ interface Txn {
   account_name: string
   to_account_name?: string | null
   ledger?: LedgerType
+  /** a transfer that changes books, seen from the book on the screen */
+  way?: 'in' | 'out'
 }
 
 interface Props {
@@ -35,10 +39,12 @@ interface Props {
   showDate?: boolean // account detail page groups by month, so rows must carry their date
   /** Render from this account's point of view: a transfer INTO it shows as +. */
   viewAccount?: string
+  book?: Book
 }
 
-export default function TransactionRow({ txn, lang, showDate, viewAccount }: Props) {
+export default function TransactionRow({ txn, lang, showDate, viewAccount, book = 'all' }: Props) {
   const router = useRouter()
+  const { L } = useLang()
   const [editing, setEditing] = useState(false)
   const [localTxn, setLocalTxn] = useState(txn)
 
@@ -57,18 +63,22 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount }: Pro
     ? INCOME_CATEGORY_MAP[localTxn.income_category as IncomeCategory]
     : undefined
   const customMeta = !cat && catValue ? customCats.find(c => c.slug === catValue) : undefined
-  const icon = cat?.icon ?? customMeta?.icon ?? (localTxn.type === 'income' ? '💰' : localTxn.type === 'transfer' ? '🔄' : '💸')
-  const incoming = localTxn.type === 'transfer' && !!viewAccount
-    && localTxn.to_account_name === viewAccount && localTxn.account_name !== viewAccount
-  const transferLabel = viewAccount
-    ? (incoming ? `← ${localTxn.account_name || '?'}` : `→ ${localTxn.to_account_name || '?'}`)
-    : 'Transfer'
-  const positive = localTxn.type === 'income' || incoming
+  // My own money moving: neither earned nor spent. It gets a sign only where one side is being looked at.
+  const isTransfer = localTxn.type === 'transfer'
+  const icon = cat?.icon ?? customMeta?.icon ?? (localTxn.type === 'income' ? '💰' : isTransfer ? '🔄' : '💸')
+  const way = !isTransfer ? undefined : viewAccount
+    ? (localTxn.to_account_name === viewAccount && localTxn.account_name !== viewAccount ? 'in' : 'out')
+    : txn.way
+  const positive = localTxn.type === 'income' || way === 'in'
+  const sign = positive ? '+' : localTxn.type === 'expense' || way === 'out' ? '−' : ''
   const cur = localTxn.currency && localTxn.currency !== 'MYR' ? localTxn.currency : 'RM'
-  const label = catValue
-    ? (cat ? getCategoryLabel(catValue, localTxn.type, lang) : (customMeta?.label ?? catValue))
-    : (localTxn.type === 'transfer' ? transferLabel : '')
-  const name = localTxn.merchant_name ?? localTxn.description ?? label ?? 'Unnamed'
+  const crosses = !txn.way || book === 'all' ? null
+    : book === 'business' ? (txn.way === 'out' ? L('拿给自己') : L('你放回'))
+    : txn.way === 'in' ? L('从生意') : L('放回生意')
+  const [from, to] = shortNames(localTxn.account_name, localTxn.to_account_name)
+  const label = isTransfer ? crosses ?? (from && to ? L('自己的钱搬家') : localTxn.description || localTxn.merchant_name || L('自己的钱搬家'))      // an end is missing: the words say more, "lent to Ah Meng"
+    : catValue ? (cat ? getCategoryLabel(catValue, localTxn.type, lang) : (customMeta?.label ?? catValue)) : ''
+  const name = isTransfer ? `${from || L('另一个户口')} → ${to || L('另一个户口')}` : localTxn.merchant_name ?? localTxn.description ?? label ?? 'Unnamed'
 
   const isSelected = batch.active && batch.selected.has(localTxn.id)
 
@@ -92,8 +102,8 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount }: Pro
         <IconTile e={icon} className="size-9 text-base" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <p className="text-sm font-medium truncate">{name}</p>
-            {localTxn.ledger === 'business' && (
+            <p className={cn('text-sm font-medium', isTransfer ? 'line-clamp-2' : 'truncate')}>{name}</p>
+            {localTxn.ledger === 'business' && !isTransfer && book === 'all' && (
               <span className="shrink-0 text-[11px] bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-1.5 py-0.5 rounded-full font-semibold">
                 <Icon e="🏪" />
               </span>
@@ -113,9 +123,9 @@ export default function TransactionRow({ txn, lang, showDate, viewAccount }: Pro
         </div>
         <p className={cn(
           'text-sm font-semibold shrink-0',
-          positive ? 'text-emerald-700' : 'text-foreground'
+          positive ? 'text-emerald-700' : sign ? 'text-foreground' : 'text-muted-foreground'
         )}>
-          {positive ? '+' : '−'}{cur} {Number(localTxn.amount).toFixed(2)}
+          {sign}{cur} {Number(localTxn.amount).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </p>
         {!batch.active && (
           <div onClick={e => e.stopPropagation()}>

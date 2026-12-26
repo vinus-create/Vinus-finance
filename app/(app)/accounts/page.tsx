@@ -7,29 +7,9 @@ import AccountsClient from '@/components/accounts/AccountsClient'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { netWorth } from '@/lib/utils/money'
 import type { Account } from '@/lib/types/app.types'
-
-// ─── Run in Supabase SQL editor to activate Accounts module ──
-//
-// CREATE TABLE IF NOT EXISTS accounts (
-//   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
-//   user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
-//   name text NOT NULL,
-//   account_type text NOT NULL DEFAULT 'bank'
-//     CHECK (account_type IN ('bank','ewallet','investment','cash','credit_card','other')),
-//   institution text,
-//   account_number text,
-//   balance numeric NOT NULL DEFAULT 0,
-//   currency text NOT NULL DEFAULT 'MYR',
-//   color text,
-//   is_active boolean NOT NULL DEFAULT true,
-//   include_in_net_worth boolean NOT NULL DEFAULT true,
-//   notes text,
-//   created_at timestamptz DEFAULT now(),
-//   updated_at timestamptz DEFAULT now()
-// );
-// ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
-// CREATE POLICY "Users manage own accounts" ON accounts
-//   FOR ALL USING (auth.uid() = user_id);
+import BookSwitch from '@/components/layout/BookSwitch'
+import { chosenBook, loadBooks } from '@/lib/supabase/books'
+import { must } from '@/lib/utils/must'
 
 export default async function AccountsPage() {
   const user = await getCachedUser()
@@ -38,22 +18,16 @@ export default async function AccountsPage() {
 
   const { t } = await getServerTranslations()
 
-  const [accountsRes, assetsRes, loansRes] = await Promise.all([
-    supabase
-      .from('accounts')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('is_active', true)
-      .order('created_at', { ascending: true }),
-    supabase.from('user_assets').select('estimated_value').eq('user_id', user.id),
-    supabase.from('loans').select('outstanding_balance').eq('user_id', user.id).eq('is_active', true),
+  const [{ accounts: all, isBusiness, isMixed, hasBusiness }, assetsRes, loansRes] = await Promise.all([
+    loadBooks(supabase, user.id),
+    must(supabase.from('user_assets').select('estimated_value').eq('user_id', user.id)),
+    must(supabase.from('loans').select('outstanding_balance, loan_type').eq('user_id', user.id).eq('is_active', true)),
   ])
-
-  let accounts = (accountsRes.error ? [] : (accountsRes.data ?? [])) as Account[]
+  const accounts = all.filter(a => a.is_active)
 
   // Ensure at least a "Cash" account always exists
   if (accounts.length === 0) {
-    const { data: created } = await supabase
+    const { data: created } = await must(supabase
       .from('accounts')
       .insert({
         user_id: user.id,
@@ -65,18 +39,25 @@ export default async function AccountsPage() {
         include_in_net_worth: true,
       })
       .select('*')
-      .single()
-    if (created) accounts = [created as Account]
+      .single())
+    if (created) accounts.push(created as Account)
   }
-  const worth = netWorth(accounts, assetsRes.data ?? [], loansRes.data ?? [])
+
+  const book = await chosenBook(hasBusiness), of = (a: Account) => isBusiness(a.name) ? 'business' : 'personal'
+  const shown = book === 'all' ? accounts : accounts.filter(a => of(a) === book)
+  const worth = netWorth(shown, book === 'business' ? [] : assetsRes.data ?? [], (loansRes.data ?? []).filter(l => book === 'all' || (l.loan_type === 'business_loan') === (book === 'business')))
+  const money = (b: 'personal' | 'business') => accounts.filter(a => a.include_in_net_worth && of(a) === b).reduce((s, a) => s + Number(a.balance), 0)
 
   return (
     <div>
       <PageHeader title={t.accounts_title} />
+      {hasBusiness && <BookSwitch book={book} />}
       <Suspense>
         <AccountsClient
-          accounts={accounts}
+          accounts={shown}
           worth={worth}
+          split={hasBusiness && book === 'all' ? { personal: money('personal'), business: money('business') } : null}
+          whose={Object.fromEntries(accounts.map(a => [a.name, isMixed(a.name) ? 'both' : of(a)]))}
         />
       </Suspense>
     </div>

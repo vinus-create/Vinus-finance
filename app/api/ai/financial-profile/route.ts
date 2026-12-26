@@ -7,6 +7,8 @@ import { getServerTranslations } from '@/lib/i18n/server'
 import { selectAll } from '@/lib/utils/select-all'
 import { todayMY } from '@/lib/utils/date'
 import { netWorth as worthOf, flow } from '@/lib/utils/money'
+import { loadBooks } from '@/lib/supabase/books'
+import { asFlow, ofBook, type BookRow } from '@/lib/utils/books'
 
 export const maxDuration = 45
 
@@ -34,11 +36,11 @@ export async function POST() {
     supabase.from('profiles').select('state, date_of_birth').eq('id', user.id).single(),
     // every row of the window (was .limit(500): once 6 months passed 500 rows the
     // oldest months were silently dropped and the averages came out too low)
-    selectAll<{ type: string; amount: number; expense_category: string | null; income_category: string | null; transaction_date: string; ledger: string }>((f, t) => supabase.from('transactions')
-      .select('type, amount, expense_category, income_category, transaction_date, ledger')
+    selectAll<BookRow & { amount: number; expense_category: string | null; transaction_date: string }>((f, t) => supabase.from('transactions')
+      .select('type, amount, currency, expense_category, income_category, transaction_date, ledger, account_name, to_account_name')
       .eq('user_id', user.id).gte('transaction_date', since6mStr)
-      .eq('ledger', 'personal').order('transaction_date', { ascending: false }).order('id').range(f, t)),
-    supabase.from('accounts').select('name, balance, account_type, include_in_net_worth').eq('user_id', user.id).eq('is_active', true),
+      .order('transaction_date', { ascending: false }).order('id').range(f, t)),
+    loadBooks(supabase, user.id),
     supabase.from('loans').select('outstanding_balance, monthly_payment, loan_type').eq('user_id', user.id).eq('is_active', true),
     supabase.from('savings_goals').select('target_amount, current_amount, is_completed').eq('user_id', user.id),
     supabase.from('stock_holdings').select('shares').eq('user_id', user.id).eq('ticker', 'KWSP-EPF').maybeSingle(),
@@ -46,8 +48,9 @@ export async function POST() {
   ])
 
   const profile = profileRes.data
-  const txns = txnsRes
-  const accounts = accountsRes.data ?? []
+  // My own book. What I take from my shop is what I live on, so here it counts as money coming in
+  const txns = ofBook('personal', txnsRes, accountsRes.isBusiness).map(asFlow)
+  const accounts = accountsRes.accounts.filter(a => a.is_active)
   const loans = loansRes.data ?? []
   const goals = goalsRes.data ?? []
   // EPF lives in an account named EPF/KWSP, or in the older KWSP-EPF holding

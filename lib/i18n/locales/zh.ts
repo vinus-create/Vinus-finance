@@ -418,7 +418,7 @@ export const zh: Translations = {
   // ── Business / Ledger ────────────────────────
   ledger_label: '账本',
   ledger_personal: '个人',
-  ledger_business: '商业',
+  ledger_business: '生意',
   txn_filter_all: '全部',
   txn_filter_personal: '个人',
   txn_filter_business: '商业',

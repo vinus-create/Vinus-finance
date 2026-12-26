@@ -4,7 +4,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { DATE_LOCALE, dayMonth } from '@/lib/i18n'
-import { ic } from '@/components/ui/icon'
 import type { Forecast, UsualMonth } from '@/lib/utils/forecast'
 
 type View = Forecast & { cash: number; usual: UsualMonth }
@@ -47,10 +46,8 @@ function Line({ view }: { view: View }) {
   )
 }
 
-export default function ForecastClient({ days, personal, all, oldest }: { days: number; personal: View; all: View | null; oldest: string | null }) {
+export default function ForecastClient({ days, view: v, crosses, oldest }: { days: number; view: View; crosses: boolean; oldest: string | null }) {
   const { lang, L } = useLang()
-  const [both, setBoth] = useState(false)
-  const v = both && all ? all : personal
   const short = v.points.find(p => p.cash < 0)
   const share = days * 12 / 365   // usual months in this time
   const line = (label: string, value: number, strong = false) => (
@@ -62,20 +59,11 @@ export default function ForecastClient({ days, personal, all, oldest }: { days: 
 
   return (
     <div className="space-y-4 px-4 pb-24 pt-4">
-      {all && (
-        <div className="flex rounded-lg bg-muted p-0.5 text-xs" role="group" aria-label={L('看哪一本账')}>
-          {[L('👤 个人'), L('👤 个人 + 🏪 生意')].map((label, i) => (
-            <button key={i} onClick={() => setBoth(i === 1)} aria-pressed={both === (i === 1)}
-              className={`h-9 flex-1 rounded-md ${both === (i === 1) ? 'bg-background font-semibold shadow-sm' : 'text-muted-foreground'}`}>{ic(label)}</button>
-          ))}
-        </div>
-      )}
-
       <section className="rounded-2xl border border-border bg-card p-4">
         <p className="text-xs text-muted-foreground">{L('照现在这样过，{days} 天后大约有', { days })}</p>
         <p className={`text-3xl font-bold tabular-nums ${v.end < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{rm(v.end)}</p>
         {short && <p className="mt-1 text-sm font-medium text-red-700">{L('{date} 起不够用，最多差 {gap}', { date: dayMonth(lang, short.date), gap: rm(-v.low.cash) })}</p>}
-        <div className="mt-3"><Line key={String(both)} view={v} /></div>
+        <div className="mt-3"><Line view={v} /></div>
       </section>
 
       <section className="rounded-2xl border border-border bg-card px-4 py-2">
@@ -99,6 +87,7 @@ export default function ForecastClient({ days, personal, all, oldest }: { days: 
           <li>{L('进来的钱和日常花费，用最近 {n} 个月的平均（到 {last}）：每月进来 {in}，花掉 {out}。', { n: v.usual.months, last: v.usual.last ? new Date(`${v.usual.last}-01T00:00:00`).toLocaleDateString(DATE_LOCALE[lang], { year: 'numeric', month: 'long' }) : '—', in: rm(v.usual.in), out: rm(v.usual.out) })}</li>
           <li>{L('账单、贷款照提醒的日期和金额算；信用卡只算现在欠的。没有设提醒的账单不在里面。')}</li>
           <li>{L('转去自己的户口、投资和储蓄不算花费。')}</li>
+          {crosses && <li>{L('从生意拿给自己的钱：看个人时算进来，看生意时算出去。')}</li>}
           <li>{L('这是推算，不是保证。')}</li>
         </ul>
       </details>

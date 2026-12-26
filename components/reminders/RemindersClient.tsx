@@ -7,9 +7,10 @@ import { useFabAction } from '@/lib/hooks/useFabAction'
 
 interface Props {
   children: React.ReactNode
+  twoBooks: boolean
 }
 
-export default function RemindersClient({ children }: Props) {
+export default function RemindersClient({ children, twoBooks }: Props) {
   const [addOpen, setAddOpen] = useState(false)
   const { t } = useLang()
   useFabAction(() => setAddOpen(true))
@@ -23,7 +24,7 @@ export default function RemindersClient({ children }: Props) {
         {children}
       </div>
 
-      <AddReminderSheet open={addOpen} onOpenChange={setAddOpen} />
+      <AddReminderSheet open={addOpen} onOpenChange={setAddOpen} twoBooks={twoBooks} />
     </>
   )
 }

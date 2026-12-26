@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { todayMY } from '@/lib/utils/date'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
 import { useLang } from '@/lib/i18n/LanguageProvider'
+import { must } from '@/lib/utils/must'
 
 // ── Toggle helper ─────────────────────────────────────────────
 function Toggle({ active, onClick, disabled }: { active: boolean; onClick: () => void; disabled?: boolean }) {
@@ -106,7 +107,7 @@ export default function PayslipPage() {
 
       // Without an EPF account the total is still tracked as a holding
       if (addToKwsp && !epfAccount) {
-        const { data: existing } = await supabase.from('stock_holdings').select('id, shares').eq('user_id', user.id).eq('ticker', 'KWSP-EPF').maybeSingle()
+        const { data: existing } = await must(supabase.from('stock_holdings').select('id, shares').eq('user_id', user.id).eq('ticker', 'KWSP-EPF').maybeSingle())
         const { error: epfErr } = existing
           ? await supabase.from('stock_holdings').update({ shares: Number(existing.shares) + epf.epfEmployee, updated_at: new Date().toISOString() }).eq('id', existing.id)
           : await supabase.from('stock_holdings').insert({

@@ -20,7 +20,7 @@ export interface IngestMeta {
   /** opening + rows − closing; null when the statement does not print both */
   reconcile?: { opening: number; closing: number; diff: number } | null
   receipt?: File   // the photo itself (browser only), kept after the save
-  suggestedLedger?: 'personal' | 'business' | null   // where this account's past rows went
+  suggestedLedger?: 'personal' | 'business' | 'both' | null   // whose account this is; both: every row carries its own guess
 }
 
 /** One row in the POST /api/ingest/save payload */
@@ -38,5 +38,6 @@ export interface IngestSaveRequest {
     account_name: string
     closing_balance: number | null
     statement_date: string | null
+    last4?: string
   } | null
 }

@@ -9,21 +9,24 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
+import { must } from '@/lib/utils/must'
 
 interface Props {
   initialName: string | null
+  initialCompany: string | null
   initialPhone: string | null
   initialTelegramId: string | null   // numeric string or null
   initialDob: string | null
   email: string
 }
 
-export default function EditProfileCard({ initialName, initialPhone, initialTelegramId, initialDob, email }: Props) {
+export default function EditProfileCard({ initialName, initialCompany, initialPhone, initialTelegramId, initialDob, email }: Props) {
   const { t, L } = useLang()
   const router = useRouter()
 
   // Profile fields
   const [name, setName] = useState(initialName ?? '')
+  const [company, setCompany] = useState(initialCompany ?? '')
   const [phone, setPhone] = useState(initialPhone ?? '')
   const [dob, setDob] = useState(initialDob ?? '')
   const [saving, setSaving] = useState(false)
@@ -49,6 +52,7 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
         updated_at: new Date().toISOString(),
       }).eq('id', user.id)
       if (err) throw new Error(err.message)
+      if (company.trim() !== (initialCompany ?? '')) await must(supabase.from('business_profiles').upsert({ user_id: user.id, business_name: company.trim() }, { onConflict: 'user_id' }))
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
     } catch (e) {
@@ -107,7 +111,15 @@ export default function EditProfileCard({ initialName, initialPhone, initialTele
 
         <div className="space-y-1">
           <p className="text-xs text-muted-foreground">{t.settings_name}</p>
-          <Input value={name} onChange={e => setName(e.target.value)} placeholder="Full name" className="h-9 text-sm" />
+          <Input value={name} aria-label={t.settings_name} onChange={e => setName(e.target.value)} placeholder="Full name" className="h-9 text-sm" />
+          <p className="text-[11px] text-muted-foreground">{L('写银行对账单上的全名：转账写着这个名字，就知道是你自己的钱')}</p>
+        </div>
+
+        <Separator />
+
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground"><Icon e="🏪" />{' '}{L('公司名字（有做生意才填）')}</p>
+          <Input value={company} aria-label={L('公司名字（有做生意才填）')} onChange={e => setCompany(e.target.value)} placeholder="ABC TRADING" className="h-9 text-sm" />
         </div>
 
         <Separator />

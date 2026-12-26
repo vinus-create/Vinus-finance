@@ -21,7 +21,8 @@ import type { DetectedAccount } from './PDFParser'
 import StatementCheck from './StatementCheck'
 import { todayMY } from '@/lib/utils/date'
 import { pickAccount } from '@/lib/utils/account-alias'
-import { onAccount } from '@/lib/utils/statement-rows'
+import { asType, onAccount } from '@/lib/utils/statement-rows'
+import { shortNames } from '@/lib/utils/books'
 import { Icon, IconTile, ic } from '@/components/ui/icon'
 import { shrinkPhoto, storeReceipt } from '@/lib/utils/receipt'
 import { saveImport } from '@/lib/utils/upload'
@@ -77,7 +78,8 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
   ])
   // An unidentified bank ("Unknown Bank") should not silently become a new account
   const unknownBank = /unknown|tidak diketahui|未知/i.test(ingestMeta?.candidateAccount?.suggested_name ?? '')
-  const [createCandidate, setCreateCandidate] = useState(!unknownBank)
+  const candidate = ingestMeta?.candidateAccount ?? null
+  const [createCandidate, setCreateCandidate] = useState(!!candidate && !detectedAccount && !unknownBank)
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null)
   const [customAccount, setCustomAccount] = useState<Record<number, string>>({})
   const [showCustomInput, setShowCustomInput] = useState<Record<number, boolean>>({})
@@ -88,14 +90,13 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
   // Rows whose category the user set by hand here — remembered on save so the
   // same merchant auto-categorizes on the next import.
   const [catTouched, setCatTouched] = useState<Set<number>>(new Set())
-  const [globalLedger, setGlobalLedger] = useState<LedgerType>(() =>
-    ingestMeta?.suggestedLedger ?? (transactions.some(tx => tx.ledger === 'business') ? 'business' : 'personal')
-  )
-  const [globalAccount, setGlobalAccount] = useState<string>(detectedAccount?.name ?? '')
+  const [globalLedger, setGlobalLedger] = useState<LedgerType | 'each'>(() => ingestMeta?.suggestedLedger === 'both' ? 'each'
+    : ingestMeta?.suggestedLedger ?? (transactions.some(tx => tx.ledger === 'business') ? 'business' : 'personal'))
+  const [globalAccount, setGlobalAccount] = useState<string>(detectedAccount?.name ?? candidate?.suggested_name ?? '')
   const { t, lang, L } = useLang()
   const customCats = useCustomCategories()
 
-  const candidateName = ingestMeta?.candidateAccount?.suggested_name
+  const candidateName = candidate?.suggested_name
   const loadAccounts = useCallback(async () => {
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
@@ -148,12 +149,8 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
 
   function applyGlobalAccount(name: string) {
     setGlobalAccount(name)
-    // Re-pointing the statement account: incoming transfers follow on their
-    // destination leg, everything else on its source leg.
-    setEdited(prev => prev.map(txn =>
-      txn.type === 'transfer' && globalAccount && txn.to_account_name === globalAccount
-        ? { ...txn, to_account_name: name }
-        : { ...txn, account_name: name }))
+    setEdited(prev => onAccount(prev, globalAccount || null, name))
+    setCreateCandidate(name === candidateName)
     setShowCustomInput({})
   }
 
@@ -189,8 +186,6 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
     setSaving(true)
     setError(null)
     try {
-      const candidate = (!detectedAccount && createCandidate) ? (ingestMeta?.candidateAccount ?? null) : null
-
       const rows: SaveTransactionRow[] = edited
         .filter(txn => txn.amount > 0)
         .map(txn => ({
@@ -198,29 +193,28 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
           // a transfer's source may legitimately be unknown ("") — never invent 'Cash'
           account_name: txn.type === 'transfer'
             ? (txn.account_name ?? '')
-            : (txn.account_name || candidate?.suggested_name || 'Cash'),
+            : (txn.account_name || globalAccount || 'Cash'),
           to_account_name: txn.type === 'transfer' ? (txn.to_account_name ?? null) : null,
-          ledger: globalLedger,
+          ledger: globalLedger === 'each' ? txn.ledger : globalLedger,
         }))
 
-      // Closing balance belongs to whichever account the user says the statement is —
-      // the global chip choice wins over the auto-detected match.
-      const statementSync = detectedAccount
-        ? { account_name: globalAccount || detectedAccount.name, closing_balance: detectedAccount.closing_balance, statement_date: detectedAccount.statement_date ?? null }
-        : candidate
-        ? { account_name: candidate.suggested_name, closing_balance: candidate.closing_balance, statement_date: candidate.statement_date }
+      // Balance and number belong to whichever account the user says the statement is
+      const info = detectedAccount ?? candidate
+      const statementSync = info && globalAccount
+        ? { account_name: globalAccount, closing_balance: info.closing_balance, statement_date: info.statement_date ?? null, last4: info.last4 }
         : null
 
       const payload: IngestSaveRequest = {
         batchId: ingestMeta?.batchId ?? null,
         transactions: rows,
-        createAccount: candidate,
+        createAccount: createCandidate ? candidate : null,
         statementSync,
       }
 
       const { data } = await saveImport(payload, L)
       if (!data.success) throw new Error(data.error ?? t.preview_error_save)
       if (data.warning) toast.error(data.warning)
+      if (data.mergedTransfers) toast.success(L('{n} 笔转账和另一个户口对上了，合成一笔', { n: String(data.mergedTransfers) }))
       if (data.mergedManual) toast.success(L('{mergedManual} 笔你手记过，已和对账单合并', { mergedManual: String(data.mergedManual) }))
 
       // Keep the photo with what it paid for. The rows are saved already, so a failure here only says so.
@@ -291,24 +285,24 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         }`}>
           <span className="text-base"><Icon e="🏦" /></span>
           <div>
-            <p className="font-semibold">
-              {ic(detectedAccount.was_created ? '✨ New account created' : '✓ Linked to account')}
-            </p>
+            <p className="font-semibold">{L('认出户口：{name}', { name: detectedAccount.name })}</p>
             <p className="opacity-80">
-              {detectedAccount.name}
-              {detectedAccount.last4 && ` ••••${detectedAccount.last4}`}
-              {detectedAccount.closing_balance !== null
-                ? ` · Balance: RM ${detectedAccount.closing_balance.toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
-                : ''}
+              {detectedAccount.last4 && `••••${detectedAccount.last4} · `}
+              {detectedAccount.closing_balance !== null && L('结余 RM {closing_balance}', { closing_balance: detectedAccount.closing_balance.toLocaleString('en-MY', { minimumFractionDigits: 2 }) })}
             </p>
           </div>
         </div>
       )}
+      {detectedAccount?.other_number && (
+        <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-400">
+          <Icon e="⚠️" />{' '}{L('同一家银行，但号码不同：对账单是 ••••{printed}，你存的是 ••••{saved}。如果是另一个户口，请点下面新建', { printed: detectedAccount.last4, saved: detectedAccount.other_number })}
+        </p>
+      )}
 
       {/* Account auto-discovery: offer to create the statement's account */}
-      {!detectedAccount && ingestMeta?.candidateAccount && (
+      {candidate && (
         <button
-          onClick={() => setCreateCandidate(v => !v)}
+          onClick={() => !createCandidate ? applyGlobalAccount(candidate.suggested_name) : detectedAccount ? applyGlobalAccount(detectedAccount.name) : setCreateCandidate(false)}
           className={`w-full flex items-center gap-2 p-3 rounded-xl text-xs text-left transition-colors ${
             createCandidate
               ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400'
@@ -317,12 +311,12 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         >
           <span className="text-base">{ic(createCandidate ? '✅' : '⬜')}</span>
           <div>
-            <p className="font-semibold"><Icon e="✨" />{' '}{L('自动创建户口：{suggested_name}', { suggested_name: ingestMeta.candidateAccount.suggested_name })}</p>
+            <p className="font-semibold"><Icon e="✨" />{' '}{L('自动创建户口：{suggested_name}', { suggested_name: candidate.suggested_name })}</p>
             {unknownBank && <p className="text-amber-700">{L('没认出是哪家银行 —— 建议不要新建，直接在下面「户口」里选你的户口')}</p>}
             <p className="opacity-80">
-              {ingestMeta.candidateAccount.last4 && `••••${ingestMeta.candidateAccount.last4} · `}
-              {ingestMeta.candidateAccount.closing_balance !== null
-                ? L('结余 RM {closing_balance}', { closing_balance: ingestMeta.candidateAccount.closing_balance.toLocaleString('en-MY', { minimumFractionDigits: 2 }) })
+              {candidate.last4 && `••••${candidate.last4} · `}
+              {candidate.closing_balance !== null
+                ? L('结余 RM {closing_balance}', { closing_balance: candidate.closing_balance.toLocaleString('en-MY', { minimumFractionDigits: 2 }) })
                 : L('从对账单检测到新户口')}
             </p>
           </div>
@@ -335,10 +329,10 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
       <div className="flex items-center gap-2">
         <span className="text-[11px] text-muted-foreground font-medium">{t.ledger_label}:</span>
         <div className="flex rounded-lg border border-border overflow-hidden text-xs">
-          {(['personal', 'business'] as LedgerType[]).map(l => (
+          {(edited.length > 1 ? ['personal', 'business', 'each'] as const : ['personal', 'business'] as const).map(l => (
             <button key={l} onClick={() => setGlobalLedger(l)}
               className={`px-3 py-1.5 transition-colors ${globalLedger === l ? 'bg-emerald-700 text-white font-semibold' : 'bg-background text-muted-foreground hover:bg-muted'}`}>
-              {ic(l === 'personal' ? `👤 ${t.ledger_personal}` : `🏪 ${t.ledger_business}`)}
+              {ic(l === 'personal' ? `👤 ${t.ledger_personal}` : l === 'business' ? `🏪 ${t.ledger_business}` : L('一笔一笔分'))}
             </button>
           ))}
         </div>
@@ -370,23 +364,24 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
         {edited.map((txn, origIdx) => {
           const isExpanded = expandedIdx === origIdx
           const acctName = resolvedAccountName(origIdx)
+          const [from, to] = shortNames(acctName, txn.to_account_name), words = txn.merchant_name || txn.description
           const catOptions = catOptionsFor(txn.type)
           const currentCat = catSlug(txn)
 
           return (
-            <Card key={txn.id ?? origIdx} className="bg-muted border-0 overflow-hidden">
+            <Card key={txn.id ?? origIdx} className="bg-muted border-0 overflow-hidden py-0">
               <CardContent className="p-0">
                 <div className="p-3 flex items-start gap-2">
                   <IconTile e={getTxnIcon(txn, customCats)} className="size-9 text-base" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">
+                    <p className="line-clamp-2 text-sm font-medium">
                       {txn.confidence < 0.6 && <span title={L('AI 解析置信度低，请核对')} className="mr-1"><Icon e="⚠️" /></span>}
                       {txn.is_duplicate_override && <span title={L('疑似重复 — 已强制导入')} className="mr-1 text-amber-700"><Icon e="🔁" /></span>}
-                      {txn.merchant_name || txn.description || t.txn_unnamed}
+                      {txn.type === 'transfer' ? `${from || L('另一个户口')} → ${to || L('另一个户口')}` : words || t.txn_unnamed}
                     </p>
-                    <p className="text-xs text-muted-foreground">{getTxnLabel(txn, t.preview_transfer, lang, customCats)} • {txn.type === 'transfer'
-                      ? `${acctName || '?'} → ${txn.to_account_name || '?'}`
-                      : (acctName || 'Cash')}</p>
+                    <p className="text-xs text-muted-foreground">{txn.type === 'transfer' ? words || t.preview_transfer
+                      : `${getTxnLabel(txn, t.preview_transfer, lang, customCats)}${acctName && acctName === globalAccount ? '' : ` • ${acctName || 'Cash'}`}`}</p>
+                    {txn.joins && <p className="text-xs text-blue-700 dark:text-blue-400"><Icon e="🔗" />{' '}{L('另一个户口 {date} 已经有这笔，会合成一笔', { date: txn.joins.slice(5).replace('-', '/') })}</p>}
                     {txn.date_unknown ? (
                       <button onClick={() => setExpandedIdx(origIdx)} className="text-xs font-medium text-amber-700 dark:text-amber-400 underline">{L('日期读不到，点这里填')}</button>
                     ) : (
@@ -394,7 +389,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                     )}
                     {!(txn.amount > 0) && <button onClick={() => setExpandedIdx(origIdx)} className="block text-xs font-medium text-amber-700 dark:text-amber-400 underline">{L('金额读不到，点这里填')}</button>}
                     {accounts.length > 0 && (() => {
-                      const creating = (!detectedAccount && createCandidate) ? ingestMeta?.candidateAccount?.suggested_name : null
+                      const creating = createCandidate ? candidateName : null
                       const known = (n?: string | null) => !n || n === creating || accounts.some(a => a.name === n)
                       if (txn.type === 'transfer' && !known(txn.to_account_name)) return (
                         <p className="text-[11px] text-amber-700"><Icon e="⚠️" /> {L('「{name}」不是你的户口，保存会新建它 —— 如果是付给别人的钱，请改成「支出」', { name: txn.to_account_name ?? '' })}</p>
@@ -405,18 +400,27 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                       return null
                     })()}
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className={cn('text-sm font-semibold', txn.type === 'income' ? 'text-emerald-700' : 'text-foreground')}>
-                      {txn.type === 'income' ? '+' : '-'}{txn.currency && txn.currency !== 'MYR' ? txn.currency : 'RM'} {txn.amount.toFixed(2)}
+                  <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <span className={cn('text-sm font-semibold tabular-nums', txn.type === 'income' ? 'text-emerald-700' : txn.type === 'transfer' ? 'text-muted-foreground' : 'text-foreground')}>
+                      {txn.type === 'income' ? '+' : txn.type === 'transfer' ? '' : '−'}{txn.currency && txn.currency !== 'MYR' ? txn.currency : 'RM'} {txn.amount.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
-                    <button onClick={() => setExpandedIdx(isExpanded ? null : origIdx)}
-                      className="text-xs text-muted-foreground bg-background rounded-lg px-2 py-1 hover:bg-foreground/10">
-                      {isExpanded ? t.preview_done : t.preview_edit}
-                    </button>
-                    <button onClick={() => removeRow(origIdx)} title={L('不导入这笔')}
-                      className="text-sm text-muted-foreground hover:text-red-600 px-1 py-1 leading-none">
-                      <Icon e="🗑️" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {globalLedger === 'each' && txn.type !== 'transfer' && (
+                        <button onClick={() => update(origIdx, { ledger: txn.ledger === 'business' ? 'personal' : 'business' })}
+                          aria-label={txn.ledger === 'business' ? L('这笔是生意的，点一下改成个人') : L('这笔是个人的，点一下改成生意')}
+                          className={cn('flex h-9 items-center gap-1 rounded-lg px-2 text-xs', txn.ledger === 'business' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-background text-muted-foreground')}>
+                          {ic(txn.ledger === 'business' ? `🏪 ${t.ledger_business}` : `👤 ${t.ledger_personal}`)}
+                        </button>
+                      )}
+                      <button onClick={() => setExpandedIdx(isExpanded ? null : origIdx)}
+                        className="h-9 rounded-lg bg-background px-2.5 text-xs text-muted-foreground hover:bg-foreground/10">
+                        {isExpanded ? t.preview_done : t.preview_edit}
+                      </button>
+                      <button onClick={() => removeRow(origIdx)} title={L('不导入这笔')} aria-label={L('不导入这笔')}
+                        className="flex size-9 items-center justify-center text-sm text-muted-foreground hover:text-red-600">
+                        <Icon e="🗑️" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -425,11 +429,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                     <div className="grid grid-cols-3 gap-1.5">
                       {(['expense', 'income', 'transfer'] as const).map(tp => (
                         <button key={tp}
-                          onClick={() => update(origIdx, {
-                            type: tp,
-                            expense_category: tp === 'expense' ? (txn.expense_category ?? 'other_expense') : null,
-                            income_category: tp === 'income' ? (txn.income_category ?? 'other_income') : null,
-                          })}
+                          onClick={() => update(origIdx, asType(txn, tp))}
                           className={`py-1.5 text-xs rounded-lg border transition-colors ${txn.type === tp ? 'bg-emerald-700 border-emerald-700 text-white' : 'border-border hover:bg-muted'}`}>
                           {ic(tp === 'expense' ? t.preview_type_expense : tp === 'income' ? t.preview_type_income : t.preview_type_transfer)}
                         </button>
@@ -485,7 +485,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                       </p>
                       {txn.type === 'transfer' && !txn.account_name?.trim() && (
                         <p className="text-[11px] text-amber-700">
-                          {L('对账单没写从哪个户口付的 —— 可以选一个；留空也行，之后导入那个银行的对账单会自动补上')}
+                          {L('不知道是哪个户口也没关系，留空就好：导入那个银行的对账单时会自动补上')}
                         </p>
                       )}
                       <div className="flex gap-1.5 flex-wrap">
@@ -528,7 +528,7 @@ export default function TransactionPreview({ transactions, detectedAccount, inge
                             </button>
                           ))}
                         </div>
-                        {!txn.to_account_name && <p className="text-[11px] text-amber-700">{L('请选择目标户口')}</p>}
+                        {!txn.to_account_name && <p className="text-[11px] text-amber-700">{L('不知道是哪个户口也没关系，留空就好：导入那个银行的对账单时会自动补上')}</p>}
                       </div>
                     )}
 

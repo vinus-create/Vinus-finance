@@ -7,24 +7,30 @@ import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { advanceDate, type Due, type Verdict } from '@/lib/utils/outlook'
 import { todayMY } from '@/lib/utils/date'
-import { ic } from '@/components/ui/icon'
+import { Icon, ic } from '@/components/ui/icon'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { dayMonth } from '@/lib/i18n'
 import type { Say } from '@/lib/i18n/say'
+import type { Book } from '@/lib/utils/books'
 
 const rm = (n: number) => `RM ${Math.round(n).toLocaleString('en-MY')}`
 
-const looks = (L: Say) => ({
-  ok:     { box: 'bg-emerald-600', icon: '✅', big: (n: string) => L('够付，还剩 {n}', { n }),   sub: L('个人户口的现金就够') },
-  borrow: { box: 'bg-amber-700',   icon: '⚠️', big: (n: string) => L('个人户口差 {n}', { n }),   sub: L('要动用生意户口才够') },
-  short:  { box: 'bg-red-600',     icon: '🚨', big: (n: string) => L('还差 {n}', { n }),         sub: L('连生意户口算进来也不够') },
-})
+const looks = (L: Say, book: Book, r: Verdict) => {
+  const n = rm(r.amount), shop = r.who === 'business'
+  return {
+    ok:     { box: 'bg-emerald-600', icon: '✅', big: L('够付，还剩 {n}', { n }), sub: book === 'business' ? L('生意户口的现金就够') : L('个人户口的现金就够') },
+    borrow: { box: 'bg-amber-700', icon: '⚠️', big: shop ? L('生意户口差 {n}', { n }) : L('个人户口差 {n}', { n }), sub: shop ? L('要从个人户口放回去才够') : L('要动用生意户口才够') },
+    short:  { box: 'bg-red-600', icon: '🚨', big: L('还差 {n}', { n }), sub: book === 'all' ? L('连生意户口算进来也不够') : book === 'business' ? L('生意户口的现金不够') : L('个人户口的现金不够') },
+  }[r.level]
+}
 
 interface Props {
   result: Verdict
   need: number
   personal: number
   business: number
+  /** Whose dues and cash these are. Without a business: personal */
+  book: Book
   dues: Due[]
   /** Oldest date a cash balance was last known; null = never */
   asOf: string | null
@@ -32,13 +38,13 @@ interface Props {
 }
 
 /** One answer: is there enough cash for everything due in the next 30 days? */
-export default function OutlookCard({ result, need, personal, business, dues, asOf, stale }: Props) {
+export default function OutlookCard({ result, need, personal, business, book, dues, asOf, stale }: Props) {
   const { lang, L } = useLang()
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
-  const look = looks(L)[result.level]
+  const look = looks(L, book, result)
   const today = todayMY()
-  const scale = Math.max(need, personal + Math.max(0, business), 1)
+  const scale = Math.max(need, Math.max(0, personal) + Math.max(0, business), 1)
   const pct = (n: number) => `${Math.max(0, (n / scale) * 100)}%`
 
   async function paid(d: Due) {
@@ -56,7 +62,7 @@ export default function OutlookCard({ result, need, personal, business, dues, as
     return (
       <li key={d.id + d.date} className="flex items-center gap-3 py-2.5">
         <div className="flex-1 min-w-0">
-          <p className="text-sm truncate">{d.title}</p>
+          <p className="text-sm truncate">{book === 'all' && d.ledger === 'business' && <Icon e="🏪" className="mr-1 text-muted-foreground" />}{d.title}</p>
           <p className={`text-xs ${late ? 'text-red-600 dark:text-red-400 font-medium' : 'text-muted-foreground'}`}>
             {ic(late ? `${L('⏰ 过期')} ` : '')}{dayMonth(lang, d.date)}{d.card ? ` · ${L('按卡上欠款')}` : ''}
           </p>
@@ -78,21 +84,22 @@ export default function OutlookCard({ result, need, personal, business, dues, as
     <section className="px-4 pt-4">
       <div className={`${look.box} text-white rounded-2xl p-5`}>
         <p className="text-sm">{L('未来 30 天要付 {need}', { need: rm(need) })}</p>
-        <p className="text-2xl font-bold mt-1">{ic(look.icon)} {look.big(rm(result.amount))}</p>
+        <p className="text-2xl font-bold mt-1">{ic(look.icon)} {look.big}</p>
         <p className="text-sm">{look.sub}</p>
 
         {/* have (personal + business) against the need marker */}
         <div className="relative mt-4 h-3 rounded-full bg-black/20" role="img"
-          aria-label={L('个人现金 {personal}，生意现金 {business}，要付 {need}', { personal: rm(personal), business: rm(business), need: rm(need) })}>
+          aria-label={book === 'all' ? L('个人现金 {personal}，生意现金 {business}，要付 {need}', { personal: rm(personal), business: rm(business), need: rm(need) })
+            : L('现金 {n}，要付 {need}', { n: rm(personal + business), need: rm(need) })}>
           <div className="flex h-full gap-0.5 overflow-hidden rounded-full">
-            <div className="bg-white" style={{ width: pct(personal) }} />
-            <div className="bg-white/50" style={{ width: pct(business) }} />
+            {book !== 'business' && <div className="bg-white" style={{ width: pct(personal) }} />}
+            {book !== 'personal' && <div className={book === 'all' ? 'bg-white/50' : 'bg-white'} style={{ width: pct(business) }} />}
           </div>
           <div className="absolute -top-1 -bottom-1 w-0.5 bg-black" style={{ left: `min(${pct(need)}, calc(100% - 2px))` }} />
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs">
-          <span><i className="inline-block w-2 h-2 rounded-full bg-white mr-1" />{L('个人 {personal}', { personal: rm(personal) })}</span>
-          <span><i className="inline-block w-2 h-2 rounded-full bg-white/50 mr-1" />{L('生意 {business}', { business: rm(business) })}</span>
+          {book !== 'business' && <span><i className="inline-block w-2 h-2 rounded-full bg-white mr-1" />{book === 'all' ? L('个人 {personal}', { personal: rm(personal) }) : L('现金 {n}', { n: rm(personal) })}</span>}
+          {book !== 'personal' && <span><i className={`inline-block w-2 h-2 rounded-full mr-1 ${book === 'all' ? 'bg-white/50' : 'bg-white'}`} />{book === 'all' ? L('生意 {business}', { business: rm(business) }) : L('现金 {n}', { n: rm(business) })}</span>}
           <span><i className="inline-block w-0.5 h-2.5 bg-black mr-1 align-middle" />{L('要付 {need}', { need: rm(need) })}</span>
         </div>
         {stale && (

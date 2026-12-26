@@ -1,293 +1,231 @@
 import type { ParsedTransaction } from '@/lib/ai/parser'
+import { namesAccount, namesAnyBank, type AccountLite } from '@/lib/utils/account-alias'
 
-// ─────────────────────────────────────────────────────────────
-// Transfer pair-matching — collapses the two legs of one money
-// movement (e.g. Maybank debit "TNG RELOAD" + TNG statement credit
-// "Reload") into a single `transfer` row, so own-account movements
-// never inflate income/expense totals.
-// ─────────────────────────────────────────────────────────────
+// One movement of my own money shows up twice: "out" on bank A's statement and "in" on bank B's, often weeks apart,
+// and maybe a third time because I typed it in when I did it. Here the lines find each other and become one transfer.
+// Pure: used on an import (new lines against the book) and on the book itself (/tidy).
 
-const MAX_DAY_DELTA = 2
+export interface Me { accounts: Array<AccountLite & { account_number?: string | null }>; names: string[] }
 
-// Only rows that *look* like transfers are eligible for merging —
-// prevents a RM50 mamak expense pairing with an unrelated RM50 credit.
-const TRANSFERISH = /transfer|trf\b|duitnow|ibg|instant|ibft|top.?up|topup|reload|own acc|pemindahan|pindah|m2u|sendiri/i
+export interface Leg {
+  id?: string; type: string; amount: number | string; currency?: string | null; transaction_date: string
+  account_name: string; to_account_name?: string | null
+  description?: string | null; merchant_name?: string | null; reference_number?: string | null
+  expense_category?: string | null; income_category?: string | null
+  /** the account whose statement printed this line; null: typed in, no bank has shown it yet */
+  printedOn: string | null
+}
+export interface Movement<T> { rows: T[]; from: string; to: string; sure: boolean }
 
-const CARDISH = /card|kad|kredit|credit|cc|jompay/i
+// ─── Whose names are mine? ────────────────────────────────────
 
-const TRANSFERISH_EXPENSE_CATS = new Set(['other_expense', 'touch_n_go', 'savings', 'investment'])
-const TRANSFERISH_INCOME_CATS = new Set(['other_income', 'interest'])
-
-function text(t: ParsedTransaction): string {
-  return `${t.description ?? ''} ${t.merchant_name ?? ''}`
+const NOT_A_NAME = /^(personal|business|company|savings?|current|joint|islamic|primary|main|account|debit|credit|card|old|new|个人|生意|公司|私人|储蓄|旧|新)$/i
+/** My name, my company, and what I wrote in brackets on an account ("Maybank Islamic (MY SHOP)"). One short word is not enough: "Alice" is also in "ALICE CAFE". */
+export function myNames(names: Array<string | null | undefined>, accounts: Array<{ name: string }>): string[] {
+  return [...new Set([...names, ...accounts.map(a => /[(（](.+?)[)）]/.exec(a.name)?.[1])].map(n => (n ?? '').trim())
+    .filter(n => !NOT_A_NAME.test(n) && (/\S\s+\S/.test(n) || n.length >= 8 || /[一-鿿]{2}/.test(n))))]
 }
 
-function isTransferishExpense(t: ParsedTransaction): boolean {
-  return t.type === 'expense' && (
-    TRANSFERISH.test(text(t)) ||
-    (t.expense_category !== null && TRANSFERISH_EXPENSE_CATS.has(t.expense_category))
-  )
+const plain = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim()} `
+const textOf = (t: Pick<Leg, 'description' | 'merchant_name'>) => `${t.merchant_name ?? ''} ${t.description ?? ''}`
+/** The whole name, or its beginning where the bank cut the line. 18 letters at least: many people share the first two words of a name. */
+function named(field: string | null | undefined, name: string): boolean {
+  const said = plain(field ?? ''), n = plain(name)
+  if (said.includes(n)) return true
+  for (let cut = n.length - 2; cut >= 19; cut--) if (said.trimEnd().endsWith(n.slice(0, cut).trimEnd())) return true
+  return false
+}
+export const nameIn = (t: Pick<Leg, 'description' | 'merchant_name'>, names: string[]): string | null =>
+  names.find(n => named(t.merchant_name, n) || named(t.description, n)) ?? null
+const accountOfName = (name: string | null, accounts: Me['accounts']) => {
+  const hits = name ? accounts.filter(a => plain(a.name).includes(plain(name))) : []
+  return hits.length === 1 ? hits[0].name : null
 }
 
-function isTransferishIncome(t: ParsedTransaction): boolean {
-  return t.type === 'income' && (
-    TRANSFERISH.test(text(t)) ||
-    (t.income_category !== null && TRANSFERISH_INCOME_CATS.has(t.income_category))
-  )
+// ─── What a line says ─────────────────────────────────────────
+
+const TRANSFERISH = /transfer|trf\b|trsf|duitnow|ibg|instant|ibft|top.?up|topup|reload|own acc|pemindahan|pindah|m2u|sendiri/i
+const CARDISH = /\b(cards?|kad|kredit|cc|jompay|visa|mastercard)\b/i
+const CARD_PAID = /\bcc clear|credit card (payment|bill)|(bayaran|byr) kad kredit|kad kredit (bayaran|payment)/i
+const FILLED = /\b(reload|top.?up|cash.?in)\b/i
+const PAID = /\b(payment|bayaran|thank)/i
+const UNDONE = /cancel|refund|revers|rebate|cash ?back|batal/i
+/** Categories that only mean "money went" or "money came". Anything else says what it was for. */
+const VAGUE = new Set(['other_expense', 'touch_n_go', 'savings', 'investment', 'loan_repayment', 'other_income', 'business_income', 'interest'])
+const NOISE = new Set(('transfer trf trsf duitnow ibg giro instant ibft interbank inter fund funds payment pay paid online banking bank bhd sdn berhad the and to from ac acc account akaun credit credits debit advice own third party jompay fpx '
+  + 'mobile maybank2u m2u cdm cash deposit atm withdrawal reload topup top ewallet wallet saving savings sendiri pemindahan bayaran thank thanks you received rec recd with ref via qr card cards kad kredit clear autopay auto misc others settlement myr transaction amount').split(' '))
+
+const wage = (t: Leg) => t.expense_category === 'staff_salary' || ['salary', 'bonus', 'allowance'].includes(t.income_category ?? '')
+const vague = (t: Leg) => VAGUE.has((t.type === 'income' ? t.income_category : t.expense_category) ?? 'other_expense')
+/** Names somebody who is neither me nor one of my banks. */
+function stranger(t: Leg, me: Me): boolean {
+  if (nameIn(t, me.names)) return false
+  const words = plain(t.merchant_name || t.description || '').split(' ').filter(w => /[a-z]{3}|[一-鿿]{2}/.test(w) && !NOISE.has(w))
+  return words.length > 0 && !namesAnyBank(t.merchant_name || t.description || '')
+}
+/** Money that arrives on a card or in a wallet without anybody having earned it. */
+const topsUp = (t: Leg, kind: string | undefined) => t.type === 'income' && !UNDONE.test(textOf(t))
+  && ((kind === 'credit_card' && PAID.test(textOf(t))) || ((kind === 'ewallet' || kind === 'investment') && FILLED.test(textOf(t))))
+
+/** The bank prints my name on these too, and they are bills */
+const BILL = /\b(loan|pinjaman|insurance|insurans|takaful|premium|tax|cukai|lhdn|zakat|rent|rental|sewa|epf|kwsp|asb)\b/i
+/** One line alone is enough: a card being paid, a wallet being filled, or my own name on it. A wage stays a wage, and what already says what it was for stays that. */
+export function isOwnMoney(t: Leg, me: Me, kind = me.accounts.find(a => a.name === t.account_name)?.account_type): boolean {
+  if (t.type === 'transfer' || wage(t)) return false
+  return topsUp(t, kind) || (t.type === 'expense' && kind !== 'credit_card' && CARD_PAID.test(textOf(t)))
+    || (vague(t) && !BILL.test(textOf(t)) && !!nameIn(t, me.names) && accountOfName(nameIn(t, me.names), me.accounts) !== t.account_name)      // an account's own name says nothing about the other end
 }
 
-/** Equal amounts in two accounts are one movement only if at least one bank calls it a transfer. */
-const saysTransfer = (a: ParsedTransaction, b: ParsedTransaction) => TRANSFERISH.test(text(a)) || TRANSFERISH.test(text(b))
-
-function norm(s: string | null | undefined): string {
-  return (s ?? '').toLowerCase().replace(/[^a-z0-9一-鿿]+/g, '')
+/** The line itself says that this is my money going to, or coming from, `other`. */
+function says(t: Leg, other: string, me: Me): boolean {
+  const there = me.accounts.find(a => a.name === other), text = textOf(t)
+  return !!nameIn(t, me.names)
+    || (!!there && namesAccount(`${text} ${t.reference_number ?? ''}`, there))
+    || (t.type === 'expense' && there?.account_type === 'credit_card' && CARDISH.test(text))
+    || topsUp(t, me.accounts.find(a => a.name === t.account_name)?.account_type)
 }
 
-function dayDelta(a: string, b: string): number {
-  const ms = Math.abs(new Date(a).getTime() - new Date(b).getTime())
-  return ms / 86_400_000
+// ─── Finding the pairs ────────────────────────────────────────
+
+interface Side<T> { rows: T[]; from: string | null; to: string | null; printed: string[]; day: string; outDay: string | null; inDay: string | null; own: boolean; old: boolean }
+const DAY = 86_400_000
+const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY)
+
+function sideOf<T extends Leg>(r: T, old: boolean): Side<T> {
+  const from = r.type === 'income' ? null : r.account_name?.trim() || null
+  const to = r.type === 'expense' ? null : (r.type === 'income' ? r.account_name : r.to_account_name)?.trim() || null
+  return {
+    rows: [r], from, to, printed: r.printedOn ? [r.printedOn] : [], day: r.transaction_date, own: r.type === 'transfer', old,
+    outDay: r.printedOn && r.printedOn === from ? r.transaction_date : null, inDay: r.printedOn && r.printedOn === to ? r.transaction_date : null,
+  }
 }
 
-function sameAmount(a: number, b: number): boolean {
-  return a.toFixed(2) === b.toFixed(2)
+/** Can these two be one movement? null = no, otherwise how sure, and how well they fit. */
+function fit<T extends Leg>(a: Side<T>, b: Side<T>, me: Me): { sure: boolean; score: number } | null {
+  if ((a.old && b.old) || a.printed.some(p => b.printed.includes(p))) return null      // one statement never prints a movement twice
+  const from = a.from ?? b.from, to = a.to ?? b.to
+  if (!from || !to || from === to || (a.from && b.from && a.from !== b.from) || (a.to && b.to && a.to !== b.to)) return null
+  const gap = a.outDay && b.inDay ? days(a.outDay, b.inDay) : b.outDay && a.inDay ? days(b.outDay, a.inDay) : null
+  const apart = Math.abs(gap ?? days(a.day, b.day))
+  if (gap === null ? apart > 3 : gap < -1 || gap > 4) return null                        // GIRO before a long weekend arrives four days later
+
+  // A transfer with one end missing that names somebody else: money lent, or a payment that was taken for a transfer
+  const elsewhere = (s: Side<T>) => s.own && (!s.from || !s.to) && s.rows.some(r => stranger(r, me)) && !s.rows.some(r => says(r, s.from ? to : from, me))
+  const lent = elsewhere(a) || elsewhere(b)
+  const score = (sure: boolean, proof: number) => ({ sure: sure && !lent, score: proof * 10 - apart })
+  if (a.own && b.own) {
+    // "to me" on the paying bank is my bank account, not the card or wallet that got the same amount that week
+    const there = me.accounts.find(x => x.name === to), out = a.from ? a : b, arrived = a.from ? b : a
+    const plastic = there?.account_type === 'credit_card' || there?.account_type === 'ewallet'
+    const other = plastic && !out.to && out.rows.some(r => nameIn(r, me.names) && !namesAccount(textOf(r), there)) && !arrived.from && !arrived.rows.some(r => says(r, from, me))
+    return score(!other, 3)
+  }
+  if (a.own || b.own) {
+    const [mine, line] = a.own ? [a, b] : [b, a], row = line.rows[0]
+    const proof = says(row, line.from ? to : from, me), typed = !!mine.from && !!mine.to && mine.printed.length === 0 && apart <= 1
+    if (wage(row)) return proof ? score(false, 1) : null
+    if (proof) return score(true, 4)
+    // a transfer I typed must stand on the bank's list too, whatever the bank calls it
+    return vague(row) ? score(typed || !stranger(row, me), 1) : typed ? score(false, 1) : null
+  }
+  const [x, y] = [a.rows[0], b.rows[0]], other = (s: Side<T>) => s.from ? to : from
+  if (wage(x) || wage(y)) return null
+  const px = says(x, other(a), me), py = says(y, other(b), me)
+  if (px && py) return score(true, 4)
+  if (px || py) { const silent = px ? y : x; return vague(silent) ? score(!stranger(silent, me), 2) : null }
+  return vague(x) && vague(y) && TRANSFERISH.test(`${textOf(x)} ${textOf(y)}`) ? score(false, 0) : null
 }
 
-/** Two transfer rows describing the same movement (seen from both statements)? */
-function transfersOverlap(a: ParsedTransaction, b: ParsedTransaction): boolean {
-  if (!sameAmount(a.amount, b.amount) || dayDelta(a.transaction_date, b.transaction_date) > MAX_DAY_DELTA) return false
-  const aFrom = norm(a.account_name), aTo = norm(a.to_account_name)
-  const bFrom = norm(b.account_name), bTo = norm(b.to_account_name)
-  const overlap = (x: string, y: string) =>
-    x.length >= 3 && y.length >= 3 && (x.includes(y) || y.includes(x))
-  return overlap(aFrom, bFrom) || (aTo !== '' && bTo !== '' && overlap(aTo, bTo))
-    || (aTo !== '' && overlap(aTo, bFrom)) || (bTo !== '' && overlap(bTo, aFrom))
-}
-
-// ─── Which leg of a statement transfer is the statement account? ──────
 /**
- * A credit on a statement that the AI marked as a transfer (e.g. a card
- * "PAYMENT REC'D WITH THANKS") moves money INTO the statement account. Pin
- * to_account_name to its exact name; keep the source only when it names one of
- * the user's accounts exactly, else "" (unknown — user can pick it in preview,
- * or importing the paying bank's statement later fills it in).
- *
- * On a CARD statement the AI often writes the card on both legs ("UOB → UOB");
- * card statements have no outgoing transfers, so that is a payment received.
- * Bank-side card payments get their destination resolved to the user's real
- * card account so no junk "UOB" account is auto-created.
+ * Lines that are one movement between my own accounts. sure = false: the amount and the days fit, but only a person can say.
+ * old: rows that are already in the book. Two of them are left alone here; without `old` everything may pair.
+ * ponytail: every line of one amount against every other, fine for a few years of one person's book
  */
-export function normalizeStatementTransfers(
-  rows: ParsedTransaction[],
-  opts: {
-    stmtAccount: string
-    stmtIsCard: boolean
-    accountNames: string[]
-    resolveCard: (name: string) => string | null
-  },
-): void {
-  const overlaps = (x: string, y: string) => x.length >= 3 && y.length >= 3 && (x.includes(y) || y.includes(x))
-  const stmtN = norm(opts.stmtAccount)
+export function findMovements<T extends Leg>(rows: T[], me: Me, old: (r: T) => boolean = () => false): Movement<T>[] {
+  const byAmount = new Map<string, Side<T>[]>()
+  for (const r of rows) {
+    const k = `${r.currency ?? 'MYR'}${Number(r.amount).toFixed(2)}`
+    byAmount.set(k, [...byAmount.get(k) ?? [], sideOf(r, old(r))])
+  }
+  const found: Movement<T>[] = []
+  for (let list of byAmount.values()) for (const sure of [true, false]) {
+    if (!sure) list = list.filter(s => s.rows.length === 1)
+    for (;;) {
+      let best: { i: number; j: number; score: number } | null = null
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        if (!sure && (list[i].rows.length > 1 || list[j].rows.length > 1)) continue
+        const f = fit(list[i], list[j], me)
+        if (f && f.sure === sure && (!best || f.score > best.score)) best = { i, j, score: f.score }
+      }
+      if (!best) break
+      const [a, b] = [list[best.i], list[best.j]]
+      const one: Side<T> = {
+        rows: [...a.rows, ...b.rows], from: a.from ?? b.from, to: a.to ?? b.to, printed: [...a.printed, ...b.printed], day: a.day,
+        outDay: a.outDay ?? b.outDay, inDay: a.inDay ?? b.inDay, own: true, old: a.old || b.old,
+      }
+      list = [...list.filter((_, n) => n !== best.i && n !== best.j), one]
+    }
+    for (const s of list) if (s.rows.length > 1) found.push({ rows: s.rows, from: s.from!, to: s.to!, sure })
+  }
+  return found
+}
+
+/**
+ * What is still wrong in the book: my own money that is there twice, or once as income or spending. ask: only a person can say.
+ * is_duplicate_override is a person's "no, these are two things".
+ */
+export function ownMoneyTodo<T extends Leg & { is_duplicate_override?: boolean | null }>(rows: T[], me: Me): { twice: Movement<T>[]; ask: Movement<T>[]; single: T[] } {
+  const open = rows.filter(r => !r.is_duplicate_override), found = findMovements(open, me), paired = new Set(found.flatMap(m => m.rows))
+  return { twice: found.filter(m => m.sure), ask: found.filter(m => !m.sure), single: open.filter(r => !paired.has(r) && isOwnMoney(r, me)) }
+}
+
+export interface OwnFix { patch: { type: 'transfer'; account_name: string; to_account_name: string | null; expense_category: null; income_category: null; is_tax_deductible: false } }
+const asTransfer = (from: string, to: string | null): OwnFix['patch'] => ({ type: 'transfer', account_name: from, to_account_name: to, expense_category: null, income_category: null, is_tax_deductible: false })
+/** One movement, one row: the line of the bank it left stays (else the one it reached), and knows both ends. The others go. */
+export function mergePlan<T extends Leg>(m: Pick<Movement<T>, 'rows' | 'from' | 'to'>): { keep: T; drop: T[] } & OwnFix {
+  const keep = m.rows.find(r => r.printedOn === m.from) ?? m.rows.find(r => r.printedOn === m.to) ?? m.rows.find(r => r.type === 'transfer') ?? m.rows[0]
+  return { keep, drop: m.rows.filter(r => r !== keep), patch: asTransfer(m.from, m.to) }
+}
+/** One line that can only be my own money. The other end is known when the name on it belongs to one account of mine. */
+export function singlePlan<T extends Leg>(r: T, me: Me): { keep: T; drop: T[] } & OwnFix {
+  const name = accountOfName(nameIn(r, me.names), me.accounts), other = name === r.account_name ? null : name
+  return { keep: r, drop: [], patch: r.type === 'income' ? asTransfer(other ?? '', r.account_name) : asTransfer(r.account_name, other) }
+}
+
+// ─── Statement lines, before anything is compared ─────────────
+
+/**
+ * What the AI made of a statement's transfers, put right. It writes the card on both ends ("UOB → UOB"), a person's name as
+ * the other account, or calls a card payment income.
+ * - into this account: to = its exact name, from = one of my accounts or "" (unknown; the paying bank's statement fills it in)
+ * - out of it: to = one of my accounts, or null (mine, but which one?)
+ * - a line that can only be my own money is a transfer, whatever the AI called it
+ * - money to or from somebody else is spending or income, never a transfer
+ */
+export function normalizeStatementTransfers(rows: ParsedTransaction[], opts: { account: string; kind: string | undefined; me: Me; resolve: (name: string) => string | null }): void {
+  const { me, account, kind, resolve } = opts
+  const tight = (x: string) => plain(x).replace(/ /g, '')
+  const here = (x: string) => { const [p, q] = [tight(x), tight(account)]; return p.length >= 3 && q.length >= 3 && (p.includes(q) || q.includes(p)) }
+  const mineOf = (n: string) => me.accounts.find(a => tight(a.name) === tight(n))?.name ?? resolve(n) ?? accountOfName(nameIn({ merchant_name: n }, me.names), me.accounts)
+  const strange = (n: string) => !namesAnyBank(n) && !nameIn({ merchant_name: n }, me.names)
   for (const t of rows) {
-    if (t.type !== 'transfer') continue
-    const from = (t.account_name ?? '').trim()
-    const fromIsStmt = from !== '' && overlaps(norm(from), stmtN)
-    const toIsStmt = from === '' || overlaps(norm(t.to_account_name), stmtN)
-    const incoming = (toIsStmt && !fromIsStmt) || (fromIsStmt && toIsStmt && opts.stmtIsCard)
-    if (incoming) {
-      t.to_account_name = opts.stmtAccount
-      t.account_name = fromIsStmt ? '' : (opts.accountNames.find(n => norm(n) === norm(from)) ?? '')
-    } else if (t.to_account_name && CARDISH.test(`${text(t)} ${t.to_account_name}`)) {
-      const card = opts.resolveCard(t.to_account_name)
-      if (card) t.to_account_name = card
-    }
-  }
-}
-
-export interface BatchMatchResult {
-  rows: ParsedTransaction[]
-  mergedCount: number
-}
-
-/**
- * In-batch matching, run after parsing (before preview):
- * 1. Collapse duplicate transfer rows (both statements reported the same reload)
- * 2. Merge transferish expense+income pairs into a single transfer row
- */
-export function matchTransfersInBatch(input: ParsedTransaction[]): BatchMatchResult {
-  const rows = [...input]
-  let merged = 0
-
-  // 1. transfer-vs-transfer collapse
-  for (let i = 0; i < rows.length; i++) {
-    if (rows[i].type !== 'transfer') continue
-    for (let j = rows.length - 1; j > i; j--) {
-      if (rows[j].type !== 'transfer') continue
-      if (transfersOverlap(rows[i], rows[j])) {
-        // keep the leg with more complete from/to information
-        const score = (r: ParsedTransaction) => (r.account_name?.trim() ? 1 : 0) + (r.to_account_name ? 1 : 0)
-        const keepJ = score(rows[j]) > score(rows[i])
-        if (keepJ) rows[i] = rows[j]
-        rows.splice(j, 1)
-        merged++
-      }
-    }
-  }
-
-  // 2. expense + income → transfer
-  for (let i = 0; i < rows.length; i++) {
-    const e = rows[i]
-    if (!isTransferishExpense(e)) continue
-    const jIdx = rows.findIndex((c, j) =>
-      j !== i &&
-      isTransferishIncome(c) && saysTransfer(e, c) &&
-      sameAmount(c.amount, e.amount) &&
-      dayDelta(c.transaction_date, e.transaction_date) <= MAX_DAY_DELTA &&
-      norm(c.account_name) !== norm(e.account_name)
-    )
-    if (jIdx === -1) continue
-    const inc = rows[jIdx]
-    rows[i] = {
-      ...e,
-      type: 'transfer',
-      expense_category: null,
-      income_category: null,
-      to_account_name: inc.account_name,
-      description: e.description || `${e.account_name} → ${inc.account_name}`,
-      is_tax_deductible: false,
-      confidence: Math.min(e.confidence, inc.confidence),
-    }
-    rows.splice(jIdx, 1)
-    merged++
-    if (jIdx < i) i-- // account for removal before cursor
-  }
-
-  return { rows, mergedCount: merged }
-}
-
-// ─── Cross-import matching (against rows already in the DB) ───
-
-export interface DbTxnLite {
-  id: string
-  type: string
-  amount: number
-  account_name: string
-  to_account_name: string | null
-  transaction_date: string
-  description: string | null
-  merchant_name: string | null
-  expense_category: string | null
-  income_category: string | null
-}
-
-export interface DbMatchResult {
-  /** incoming rows that should still be inserted */
-  rows: ParsedTransaction[]
-  /** existing DB rows to convert into transfers (their categories nulled) */
-  conversions: Array<{ id: string; account_name: string; to_account_name: string }>
-  /** incoming rows dropped because the movement already exists as a transfer */
-  droppedCount: number
-}
-
-/**
- * Save-time matching: an incoming statement leg may pair with a row imported
- * weeks earlier from the other account's statement. The existing DB row is
- * converted to a transfer (balance corrected by the trigger) and the incoming
- * leg is dropped — one movement, one row.
- */
-export function matchTransfersAgainstDb(
-  incoming: ParsedTransaction[],
-  dbRecent: DbTxnLite[],
-): DbMatchResult {
-  const rows: ParsedTransaction[] = []
-  const conversions: DbMatchResult['conversions'] = []
-  const consumed = new Set<string>()
-  let droppedCount = 0
-
-  const dbLiteToParsed = (d: DbTxnLite): ParsedTransaction => ({
-    type: d.type as ParsedTransaction['type'],
-    amount: d.amount,
-    currency: 'MYR',
-    expense_category: d.expense_category as ParsedTransaction['expense_category'],
-    income_category: d.income_category as ParsedTransaction['income_category'],
-    description: d.description ?? '',
-    merchant_name: d.merchant_name,
-    reference_number: null,
-    transaction_date: d.transaction_date,
-    account_name: d.account_name,
-    to_account_name: d.to_account_name,
-    ledger: 'personal',
-    is_tax_deductible: false,
-    confidence: 1,
-  })
-
-  for (const t of incoming) {
-    // Incoming transfer already recorded (the other statement got there first)?
-    if (t.type === 'transfer') {
-      const dup = dbRecent.find(d =>
-        !consumed.has(d.id) && d.type === 'transfer' && transfersOverlap(t, dbLiteToParsed(d))
-      )
-      if (dup) {
-        consumed.add(dup.id)
-        // The recorded leg came from a card statement that couldn't name the
-        // paying bank (source "") — this leg knows it, so fill it in.
-        if (!(dup.account_name ?? '').trim() && t.account_name?.trim()) {
-          conversions.push({ id: dup.id, account_name: t.account_name, to_account_name: dup.to_account_name ?? t.to_account_name ?? '' })
-        }
-        droppedCount++
-        continue
-      }
-      rows.push(t)
+    const there = accountOfName(nameIn(t, me.names), me.accounts)
+    if (t.type !== 'transfer') {
+      if (!isOwnMoney({ ...t, account_name: account, printedOn: account }, me, kind)) continue
+      if (t.type === 'income') { t.to_account_name = account; t.account_name = there ?? '' }
+      else { t.to_account_name = there; t.account_name = account }
+      t.type = 'transfer'; t.expense_category = null; t.income_category = null; t.is_tax_deductible = false
       continue
     }
-
-    // Bank-side card payment the AI booked as an expense ↔ an existing card-side
-    // transfer with unknown source: same movement — fill the source, drop this.
-    if (t.type === 'expense' && CARDISH.test(text(t))) {
-      const open = dbRecent.find(d =>
-        !consumed.has(d.id) && d.type === 'transfer' && !(d.account_name ?? '').trim() &&
-        sameAmount(d.amount, t.amount) && dayDelta(d.transaction_date, t.transaction_date) <= MAX_DAY_DELTA
-      )
-      if (open) {
-        consumed.add(open.id)
-        conversions.push({ id: open.id, account_name: t.account_name, to_account_name: open.to_account_name ?? '' })
-        droppedCount++
-        continue
-      }
+    const from = (t.account_name ?? '').trim(), to = (t.to_account_name ?? '').trim()
+    const out = here(from), into = from === '' || here(to)
+    if ((into && !out) || (out && into && kind === 'credit_card')) {          // a card has no outgoing transfers
+      const source = out || !from ? there : mineOf(from) ?? there
+      if (from && !out && !source && strange(from) && !nameIn(t, me.names)) { t.type = 'income'; t.income_category = 'other_income'; t.merchant_name ||= from; t.account_name = account; t.to_account_name = null }
+      else { t.to_account_name = account; t.account_name = source ?? '' }
+      continue
     }
-
-    // Incoming expense ↔ existing income (or vice versa) = one movement
-    if (isTransferishExpense(t)) {
-      const match = dbRecent.find(d =>
-        !consumed.has(d.id) && d.type === 'income' &&
-        isTransferishIncome(dbLiteToParsed(d)) && saysTransfer(t, dbLiteToParsed(d)) &&
-        sameAmount(d.amount, t.amount) &&
-        dayDelta(d.transaction_date, t.transaction_date) <= MAX_DAY_DELTA &&
-        norm(d.account_name) !== norm(t.account_name)
-      )
-      if (match) {
-        consumed.add(match.id)
-        conversions.push({ id: match.id, account_name: t.account_name, to_account_name: match.account_name })
-        droppedCount++
-        continue
-      }
-    } else if (isTransferishIncome(t)) {
-      const match = dbRecent.find(d =>
-        !consumed.has(d.id) && d.type === 'expense' &&
-        isTransferishExpense(dbLiteToParsed(d)) && saysTransfer(t, dbLiteToParsed(d)) &&
-        sameAmount(d.amount, t.amount) &&
-        dayDelta(d.transaction_date, t.transaction_date) <= MAX_DAY_DELTA &&
-        norm(d.account_name) !== norm(t.account_name)
-      )
-      if (match) {
-        consumed.add(match.id)
-        conversions.push({ id: match.id, account_name: match.account_name, to_account_name: t.account_name })
-        droppedCount++
-        continue
-      }
-    }
-
-    rows.push(t)
+    t.to_account_name = to ? mineOf(to) ?? there ?? (namesAnyBank(to) ? to : null) : there
+    if (to && !t.to_account_name && strange(to) && !nameIn(t, me.names)) { t.type = 'expense'; t.expense_category = 'other_expense'; t.merchant_name ||= to }
   }
-
-  return { rows, conversions, droppedCount }
 }

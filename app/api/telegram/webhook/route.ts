@@ -3,7 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { parseTextTransaction, parseImageTransaction, parseVoiceAudioTransaction, type ParsedTransaction } from '@/lib/ai/parser'
 import { safeEqual, telegramWebhookSecret } from '@/lib/utils/webhook-auth'
 import { todayMY, nowMY } from '@/lib/utils/date'
-import { flow } from '@/lib/utils/money'
+import { loadBooks } from '@/lib/supabase/books'
+import { whereItWent } from '@/lib/utils/books'
 import { must } from '@/lib/utils/must'
 import { encodeTxn, decodeTxn } from '@/lib/utils/telegram-callback'
 import { tg, tgDownload, md, type TgButton } from '@/lib/notifications/telegram'
@@ -259,12 +260,14 @@ export async function POST(request: NextRequest) {
     // ── /report ──────────────────────────────────────────────────
     } else if (text === '/report') {
       const since = todayMY(-7)
-      const { data: txns } = await supabase.from('transactions').select('type, amount, currency, income_category')
-        .eq('user_id', userId).gte('transaction_date', since)
-      const { income, expense } = flow(txns ?? [])
-      const net = income - expense
+      const { data: txns } = await must(supabase.from('transactions').select('type, amount, currency, income_category, ledger, account_name, to_account_name')
+        .eq('user_id', userId).gte('transaction_date', since))
+      const { isBusiness, hasBusiness } = await loadBooks(supabase, userId)
+      const w = whereItWent(txns ?? [], isBusiness), rm = (n: number) => `${n < 0 ? '-' : ''}RM${Math.abs(n).toFixed(2)}`
+      const one = (b: { in: number; out: number; left: number }, moved: string | false) => `💰 In: ${rm(b.in)}\n${moved ? `${moved}\n` : ''}💸 Spent: ${rm(b.out)}\n📈 Left: ${rm(b.left)}`
+      const mine = one(w.personal, w.toMe !== 0 && `🔄 From the shop: ${rm(w.toMe)}`)
       await sendMsg(chatId,
-        `📊 *Last 7 days*\n\n💰 Income: RM${income.toFixed(2)}\n💸 Expenses: RM${expense.toFixed(2)}\n📈 Net: ${net >= 0 ? '+' : ''}RM${net.toFixed(2)}\n📝 ${(txns ?? []).length} transactions\n\n[View full →](https://finance.vinustore.com.my/transactions)`
+        `📊 *Last 7 days*\n\n${hasBusiness ? `🏪 *Shop*\n${one(w.business, w.toMe !== 0 && `🔄 Taken for myself: ${rm(w.toMe)}`)}\n\n👤 *Me*\n${mine}` : mine}\n\n📝 ${(txns ?? []).length} transactions\n\n[View full →](https://finance.vinustore.com.my/transactions)`
       )
 
     // ── /help ────────────────────────────────────────────────────

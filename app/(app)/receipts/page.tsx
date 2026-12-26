@@ -9,6 +9,7 @@ import MissingReceipts from '@/components/receipts/MissingReceipts'
 import { nowMY } from '@/lib/utils/date'
 import { RECEIPTS } from '@/lib/utils/receipt'
 import { getServerTranslations } from '@/lib/i18n/server'
+import { must } from '@/lib/utils/must'
 
 const COLS = 'id, merchant_name, description, amount, transaction_date, receipt_url, is_tax_deductible, tax_relief_id'
 
@@ -25,8 +26,8 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
   const inYear = () => supabase.from('transactions').select(COLS).eq('user_id', user.id)
     .gte('transaction_date', `${year}-01-01`).lte('transaction_date', `${year}-12-31`).order('transaction_date', { ascending: false }).limit(300)
   const [{ data: kept }, { data: missing }] = await Promise.all([
-    inYear().not('receipt_url', 'is', null),
-    inYear().eq('type', 'expense').is('receipt_url', null).or('is_tax_deductible.eq.true,tax_relief_id.not.is.null'),
+    must(inYear().not('receipt_url', 'is', null)),
+    must(inYear().eq('type', 'expense').is('receipt_url', null).or('is_tax_deductible.eq.true,tax_relief_id.not.is.null')),
   ])
   const paths = (kept ?? []).map(r => r.receipt_url as string)
   const { data: signed } = paths.length ? await supabase.storage.from(RECEIPTS).createSignedUrls(paths, 3600) : { data: [] }

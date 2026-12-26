@@ -11,18 +11,20 @@ import {
   cleanTrades,
   type ParsedTransaction,
 } from '@/lib/ai/parser'
-import { computeDedupHash, sha256Hex } from '@/lib/utils/dedup'
-import { resolveAccountName, resolveAccount, type AccountLite } from '@/lib/utils/account-alias'
-import { matchTransfersInBatch, normalizeStatementTransfers } from '@/lib/utils/transfer-match'
+import { sha256Hex, splitKnown } from '@/lib/utils/dedup'
+import { last4, resolveAccountName, pickAccount, type AccountLite } from '@/lib/utils/account-alias'
+import { normalizeStatementTransfers } from '@/lib/utils/transfer-match'
+import { bookAround, joinNew, loadMe } from '@/lib/utils/match-book'
 import { enrichCategories } from '@/lib/utils/merchant-memory'
 import { applyCategoryRules } from '@/lib/utils/category-rules'
 import type { CandidateAccount } from '@/lib/types/ingest.types'
 import { reconcile, holdingFromTrades } from '@/lib/utils/money'
 import { must } from '@/lib/utils/must'
+import { accountBooks } from '@/lib/utils/books'
+import { tidyKey } from '@/lib/utils/tidy'
 import { alertOwner } from '@/lib/notifications/alert'
 import { aiAllowed } from '@/lib/ai/limit'
 import { getServerTranslations } from '@/lib/i18n/server'
-import { selectIn } from '@/lib/utils/select-all'
 import { MAX_UPLOAD, MAX_UPLOAD_MB } from '@/lib/utils/upload'
 
 // ─── POST /api/ingest ─────────────────────────────────────────
@@ -43,64 +45,6 @@ import { MAX_UPLOAD, MAX_UPLOAD_MB } from '@/lib/utils/upload'
 //   candidateAccount,    // unmatched statement account — offer auto-create
 // }
 // ─────────────────────────────────────────────────────────────
-
-interface ClassifiedRows {
-  fresh: ParsedTransaction[]
-  duplicates: ParsedTransaction[]
-  suspected: ParsedTransaction[]
-}
-
-/**
- * Row-level dedup with the n-th occurrence rule: if the incoming batch has k
- * rows with an identical fingerprint and the DB already has m, only the first
- * max(0, k − m) are treated as new. This imports both of two identical
- * same-day kopitiam orders from the original statement, while skipping them
- * on an overlapping re-upload.
- */
-async function classifyDuplicates(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string,
-  rows: ParsedTransaction[],
-  effectiveAccount: (t: ParsedTransaction) => string,
-): Promise<ClassifiedRows> {
-  if (rows.length === 0) return { fresh: [], duplicates: [], suspected: [] }
-
-  const hashes = rows.map(t => computeDedupHash(
-    userId, effectiveAccount(t), t.transaction_date, t.type,
-    t.amount, t.reference_number, t.description || null,
-  ))
-
-  const existing = await selectIn<{ dedup_hash: string | null }>(hashes, part => supabase
-    .from('transactions')
-    .select('dedup_hash')
-    .eq('user_id', userId)
-    .in('dedup_hash', part))
-
-  const dbCount = new Map<string, number>()
-  for (const r of existing) {
-    if (r.dedup_hash) dbCount.set(r.dedup_hash, (dbCount.get(r.dedup_hash) ?? 0) + 1)
-  }
-
-  const seenIncoming = new Map<string, number>()
-  const out: ClassifiedRows = { fresh: [], duplicates: [], suspected: [] }
-
-  rows.forEach((t, i) => {
-    const h = hashes[i]
-    const nth = seenIncoming.get(h) ?? 0          // 0-based occurrence within this upload
-    seenIncoming.set(h, nth + 1)
-    const m = dbCount.get(h) ?? 0
-    if (nth >= m) {
-      // occurrences beyond the DB copy count are genuinely new
-      out.fresh.push(t)
-    } else if (t.reference_number) {
-      out.duplicates.push(t)                      // certain duplicate (ref number matched)
-    } else {
-      out.suspected.push(t)                       // fuzzy duplicate — user may override
-    }
-  })
-
-  return out
-}
 
 export async function POST(request: NextRequest) {
   // Auth guard
@@ -126,13 +70,9 @@ export async function POST(request: NextRequest) {
   const shouldSave = formData.get('save') === 'true'
   const force = formData.get('force') === 'true'
 
-  // The user's accounts — used for alias resolution, statement matching, dedup
-  const { data: accountRows } = await supabase
-    .from('accounts')
-    .select('id, name, institution, account_type, account_number')
-    .eq('user_id', user.id)
-    .eq('is_active', true)
-  const accounts: AccountLite[] = (accountRows ?? []) as AccountLite[]
+  // The user's accounts — used for alias resolution, statement matching, dedup, and to know their own money
+  const me = await loadMe(supabase, user.id)
+  const accounts: AccountLite[] = me.accounts
 
   // ─── File gate: reject a statement file that was already imported ─────────
   let fileBuffer: Buffer | null = null
@@ -367,6 +307,7 @@ export async function POST(request: NextRequest) {
     closing_balance: number | null
     statement_date: string | null
     was_created: boolean
+    other_number?: string    // same bank, but the account on file ends in these digits
   }
 
   let detectedAccount: DetectedAccount | null = null
@@ -374,36 +315,31 @@ export async function POST(request: NextRequest) {
 
   if (type === 'pdf' && parseResult.accountInfo) {
     const info = parseResult.accountInfo
-    const last4 = info.account_number.replace(/\D/g, '').slice(-4)
+    const printed = last4(info.account_number)
     const bankShort = info.bank_name.split(' ')[0]
 
-    let matchedId: string | null = null
-    let matchedName: string | null = null
-
-    if (last4) {
-      const byNum = accounts.find(a => (a as AccountLite & { account_number?: string | null }).account_number === last4)
-      if (byNum) { matchedId = byNum.id; matchedName = byNum.name }
+    // The number decides. Without one: the full bank name first ("Maybank Islamic" must not match plain "Maybank"), then
+    // its first word, and an account whose number is not known yet before one that has another number.
+    const byNumber = me.accounts.filter(a => printed && last4(a.account_number) === printed)
+    let match = byNumber.length === 1 ? byNumber[0] : null
+    for (const list of [me.accounts.filter(a => !last4(a.account_number)), me.accounts]) for (const needle of [info.bank_name.toLowerCase(), bankShort.toLowerCase()].filter(Boolean)) {
+      match ??= list.find(a => (a.institution ?? '').toLowerCase().includes(needle)) ?? list.find(a => a.name.toLowerCase().includes(needle)) ?? null
     }
-    // Full bank name first ("Maybank Islamic" must not match plain "Maybank"),
-    // then fall back to the first word.
-    if (!matchedId) {
-      for (const needle of [info.bank_name.toLowerCase(), bankShort.toLowerCase()].filter(Boolean)) {
-        const byBank = accounts.find(a => (a.institution ?? '').toLowerCase().includes(needle))
-          ?? accounts.find(a => a.name.toLowerCase().includes(needle))
-        if (byBank) { matchedId = byBank.id; matchedName = byBank.name; break }
-      }
-    }
+    // Same bank, another number: perhaps a second account there. The user decides, both answers are offered.
+    const another = !!match && !!printed && !!last4(match.account_number) && last4(match.account_number) !== printed
 
-    if (matchedId && matchedName) {
+    if (match) {
       // NOTE: balance is no longer updated at parse time — the save step syncs
       // closing_balance AFTER inserting rows (the balance trigger fires there).
-      detectedAccount = { id: matchedId, name: matchedName, institution: info.bank_name, last4, closing_balance: info.closing_balance, statement_date: info.statement_date || null, was_created: false }
-    } else if (info.bank_name) {
+      detectedAccount = { id: match.id, name: match.name, institution: info.bank_name, last4: printed, closing_balance: info.closing_balance, statement_date: info.statement_date || null, was_created: false, ...(another && { other_number: last4(match.account_number) }) }
+    }
+    if (info.bank_name && (!match || another)) {
       // Account auto-discovery: offer to create this account on save
+      const taken = me.all.some(a => a.name.toLowerCase() === info.bank_name.toLowerCase())
       candidateAccount = {
-        suggested_name: info.bank_name,
+        suggested_name: taken && printed ? `${info.bank_name} ${printed}` : info.bank_name,
         institution: info.bank_name,
-        last4,
+        last4: printed,
         account_type: info.account_type ?? 'bank',
         closing_balance: info.closing_balance,
         statement_date: info.statement_date || null,
@@ -411,19 +347,14 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // ─── Transfers on a statement: which leg is THIS account? ─────────────
-  // (see normalizeStatementTransfers — fixes card payments becoming "UOB ONE → UOB ONE")
+  // ─── Transfers on a statement: which end is THIS account, and is it really my own money? ───
   const stmtAccount = detectedAccount?.name ?? candidateAccount?.suggested_name ?? null
   const isIncomingTransfer = (t: ParsedTransaction) =>
     t.type === 'transfer' && !!stmtAccount && t.to_account_name === stmtAccount
   if (type === 'pdf' && stmtAccount) {
-    const cards = accounts.filter(a => a.account_type === 'credit_card')
     normalizeStatementTransfers(parseResult.transactions, {
-      stmtAccount,
-      stmtIsCard: accounts.find(a => a.name === stmtAccount)?.account_type === 'credit_card'
-        || candidateAccount?.account_type === 'credit_card',
-      accountNames: accounts.map(a => a.name),
-      resolveCard: name => resolveAccount(name, cards)?.name ?? null,
+      account: stmtAccount, me, resolve: name => pickAccount(name, accounts)?.name ?? null,
+      kind: accounts.find(a => a.name === stmtAccount)?.account_type ?? candidateAccount?.account_type,
     })
   }
 
@@ -437,14 +368,19 @@ export async function POST(request: NextRequest) {
   // a row into a transfer and the fingerprint includes the type.
   await applyCategoryRules(supabase, user.id, parseResult.transactions, stmtAccount)
 
-  // Which book did this account's rows go to so far? (company account → business)
-  let suggestedLedger: 'personal' | 'business' | null = null
+  // Whose account is this? Used for both: each line goes where that merchant went last time, else where the AI thinks
+  let suggestedLedger: 'personal' | 'business' | 'both' | null = null
   if (detectedAccount) {
-    const { data: past } = await supabase.from('transactions').select('ledger')
-      .eq('user_id', user.id).eq('account_name', detectedAccount.name)
-      .order('transaction_date', { ascending: false }).limit(50)
-    if (past?.length) {
-      suggestedLedger = past.filter(p => p.ledger === 'business').length * 2 > past.length ? 'business' : 'personal'
+    const { name } = detectedAccount
+    const { data: past } = await must(supabase.from('transactions').select('type, account_name, ledger, merchant_name, description')
+      .eq('user_id', user.id).eq('account_name', name).neq('type', 'transfer')
+      .order('transaction_date', { ascending: false }).order('id').limit(500))
+    const books = accountBooks(me.all, past ?? [])
+    if (past?.length || me.all.some(a => a.name === name && a.ledger)) suggestedLedger = books.isMixed(name) ? 'both' : books.isBusiness(name) ? 'business' : 'personal'
+    if (suggestedLedger === 'both') {
+      const before = new Map<string, 'personal' | 'business'>()
+      for (const p of [...past ?? []].reverse()) before.set(tidyKey(p), p.ledger)
+      for (const t of parseResult.transactions) t.ledger = before.get(tidyKey(t)) ?? t.ledger
     }
   }
 
@@ -455,14 +391,17 @@ export async function POST(request: NextRequest) {
   let suspected: ParsedTransaction[] = []
 
   if (type === 'pdf' || type === 'image') {
-    const classified = await classifyDuplicates(
-      supabase, user.id, parseResult.transactions,
-      t => isIncomingTransfer(t) ? (t.account_name ?? '') : (detectedAccount?.name || t.account_name),
-    )
-    // Collapse own-account movement pairs (e.g. bank debit + wallet reload credit)
-    fresh = matchTransfersInBatch(classified.fresh).rows
-    duplicates = classified.duplicates
-    suspected = classified.suspected
+    const rows = parseResult.transactions.map(t => stmtAccount && !isIncomingTransfer(t) ? { ...t, account_name: stmtAccount } : t)   // where they will be booked
+    const { fresh: unseen, known } = await splitKnown(supabase, user.id, rows, type === 'pdf' ? stmtAccount : null)
+    fresh = unseen
+    duplicates = known.filter(t => t.reference_number)     // the bank's own number: certain
+    suspected = known.filter(t => !t.reference_number)     // same day, amount and words: the user may say otherwise
+
+    // The other half is in the book already (bank A's statement came weeks ago): show the line as what it is
+    for (const m of joinNew(fresh, await bookAround(supabase, user.id, fresh.map(t => t.transaction_date), me.all), type === 'pdf' ? stmtAccount : null, me)) {
+      if (!m.old) continue
+      for (const t of m.fresh) Object.assign(t, { type: 'transfer', expense_category: null, income_category: null, account_name: m.from, to_account_name: m.to, joins: m.old.transaction_date })
+    }
 
     const info = type === 'pdf' ? parseResult.accountInfo : null
     const { data: batch } = await supabase.from('import_batches').insert({

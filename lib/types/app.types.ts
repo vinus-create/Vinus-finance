@@ -151,6 +151,8 @@ export interface Profile {
 }
 
 export type LedgerType = 'personal' | 'business'
+/** Whose account: both = mine, and it sometimes pays for the shop */
+export type Whose = LedgerType | 'both'
 
 export interface Transaction {
   id: string
@@ -275,6 +277,7 @@ export interface Reminder {
   notify_email: boolean
   days_before: number
   linked_loan_id: string | null
+  ledger?: LedgerType                // migration 006
   created_at: string
   updated_at: string
 }
@@ -297,6 +300,7 @@ export interface Account {
   notes: string | null
   created_at: string
   updated_at: string
+  ledger?: Whose | null              // whose money it is; migration 006, null = not said
 }
 
 export type AssetType = 'stock' | 'etf' | 'gold' | 'crypto' | 'mutual_fund' | 'other'

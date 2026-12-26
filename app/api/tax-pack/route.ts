@@ -32,11 +32,11 @@ export async function GET(request: NextRequest) {
   ])
 
   return NextResponse.json(taxPack({
-    year, lang, L, today: todayMY(), rows, months: book.months,
+    year, lang, L, today: todayMY(), rows, months: book.months, drawings: book.taken,
     saved: (saved.data ?? []) as PackInput['saved'], paid: (paid.data ?? []) as PackInput['paid'],
     person: {
       name: person.data?.full_name ?? null, taxNumber: person.data?.tax_identification_number ?? null, form: person.data?.tax_form_type ?? 'BE',
-      company: company.data?.business_name ?? null, ssm: company.data?.ssm_number ?? null,
+      company: company.data?.business_name || null, ssm: company.data?.ssm_number ?? null,
     },
   }))
 }

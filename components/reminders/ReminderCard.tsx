@@ -15,9 +15,10 @@ import { Icon, IconTile, ic } from '@/components/ui/icon'
 
 interface Props {
   reminder: Reminder
+  twoBooks?: boolean
 }
 
-export default function ReminderCard({ reminder }: Props) {
+export default function ReminderCard({ reminder, twoBooks }: Props) {
   const router = useRouter()
   const { t } = useLang()
   const [loading, setLoading] = useState(false)
@@ -81,7 +82,7 @@ export default function ReminderCard({ reminder }: Props) {
             <IconTile e="🔔" />
             <div className="flex-1 min-w-0">
               <div className="flex items-start justify-between gap-2">
-                <p className="font-medium text-sm">{reminder.title}</p>
+                <p className="font-medium text-sm">{twoBooks && reminder.ledger === 'business' && <Icon e="🏪" className="mr-1 text-muted-foreground" />}{reminder.title}</p>
                 {reminder.amount != null && (
                   <p className="text-sm font-semibold shrink-0 text-orange-700">
                     RM {Number(reminder.amount).toFixed(2)}
@@ -178,6 +179,7 @@ export default function ReminderCard({ reminder }: Props) {
 
       <AddReminderSheet
         reminder={reminder}
+        twoBooks={twoBooks}
         open={editOpen}
         onOpenChange={setEditOpen}
       />

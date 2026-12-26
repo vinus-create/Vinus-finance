@@ -6,6 +6,9 @@ import { getServerTranslations } from '@/lib/i18n/server'
 import { aiAllowed } from '@/lib/ai/limit'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { flow } from '@/lib/utils/money'
+import { must } from '@/lib/utils/must'
+import { loadBooks } from '@/lib/supabase/books'
+import { ofBook, whereItWent, type BookRow } from '@/lib/utils/books'
 
 export const maxDuration = 30
 
@@ -26,9 +29,9 @@ export async function GET() {
     const end = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`
 
     // Fetch context in parallel
-    const [txnsRes, budgetsRes, remindersRes, loansRes] = await Promise.all([
-      supabase.from('transactions').select('type, amount, currency, income_category, expense_category, merchant_name, transaction_date')
-        .eq('user_id', userId).gte('transaction_date', start).lte('transaction_date', end).order('transaction_date', { ascending: false }),   // whole month: a limit here made the totals wrong
+    const [txnsRes, budgetsRes, remindersRes, loansRes, { isBusiness }] = await Promise.all([
+      must(supabase.from('transactions').select('type, amount, currency, ledger, account_name, to_account_name, income_category, expense_category, merchant_name, transaction_date')
+        .eq('user_id', userId).gte('transaction_date', start).lte('transaction_date', end).order('transaction_date', { ascending: false })),   // whole month: a limit here made the totals wrong
       supabase.from('budgets').select('expense_category, budget_amount')
         .eq('user_id', userId).eq('period_year', year).eq('period_month', month),
       supabase.from('reminders').select('title, amount, due_date')
@@ -37,9 +40,13 @@ export async function GET() {
         .lte('due_date', todayMY(7)),
       supabase.from('loans').select('name, monthly_payment, outstanding_balance')
         .eq('user_id', userId).eq('is_active', true).gt('outstanding_balance', 0),
+      loadBooks(supabase, userId),
     ])
 
-    const txns = txnsRes.data ?? []
+    // The tip is for my own purse. What I took out of the shop is what I live on
+    const rows = (txnsRes.data ?? []) as Array<BookRow & { expense_category: string | null; merchant_name: string | null }>
+    const txns = ofBook('personal', rows, isBusiness)
+    const taken = whereItWent(rows, isBusiness).toMe
     const budgets = budgetsRes.data ?? []
     const reminders = remindersRes.data ?? []
     const loans = loansRes.data ?? []
@@ -50,7 +57,7 @@ export async function GET() {
 
     const context = `
 用户本月（${year}年${month}月）财务状况：
-- 收入：RM ${totalIncome.toFixed(2)}
+- 收入：RM ${totalIncome.toFixed(2)}${taken > 0 ? `\n- 从自己的生意拿给自己：RM ${taken.toFixed(2)}（不算收入，但也是可以花的钱）` : ''}
 - 支出：RM ${totalExpense.toFixed(2)}
 - 月度预算：RM ${totalBudget > 0 ? totalBudget.toFixed(2) : '未设定'}
 - 贷款月供：RM ${totalLoanMonthly.toFixed(2)}（${loans.length} 笔贷款）

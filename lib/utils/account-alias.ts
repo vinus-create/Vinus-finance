@@ -138,3 +138,24 @@ export function pickAccount(name: string, accounts: AccountLite[]): AccountLite 
   }
   return c.length === 1 ? c[0] : null
 }
+
+// ─── Does a line of text name an account? ────────────────────────────
+// Whole words only: "mae" is not in "MAERSK", "duit" is not in "DuitNow". Generic words do not name anything.
+const TOO_GENERIC = new Set(['cash', 'tunai', 'duit', '现金', 'credit card', 'kad kredit', '信用卡'])
+const COMMON = new Set('bank account akaun card save saving savings invest investment current personal wallet ewallet trade fund malaysia islamic'.split(' '))
+const spaced = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9一-鿿]+/g, ' ').trim()} `
+const says = (text: string, terms: string[]) => { const t = spaced(text); return terms.some(x => !TOO_GENERIC.has(x) && (/[一-鿿]/.test(x) ? t.includes(x) : t.includes(` ${x} `))) }
+
+/** Any bank or wallet we know the name of. */
+export const namesAnyBank = (text: string) => ALIAS_GROUPS.some(g => says(text, g))
+
+/** Every statement shows at least the last four digits; people type the whole number, with or without dashes. */
+export const last4 = (n: string | null | undefined) => { const d = (n ?? '').replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : '' }
+
+/** This account: its bank or wallet, its own name, or a printed account number that ends in its last four digits. */
+export function namesAccount(text: string, a: AccountLite & { account_number?: string | null }): boolean {
+  const own = `${a.name} ${a.institution ?? ''}`, end = last4(a.account_number)
+  return ALIAS_GROUPS.some(g => says(own, g) && says(text, g))
+    || says(text, spaced(own).trim().split(' ').filter(w => w.length >= 4 && !COMMON.has(w)))
+    || (!!end && new RegExp(`(\\d{4}|[x*•]{2,}[ -]?)${end}(?!\\d)`, 'i').test(text))
+}

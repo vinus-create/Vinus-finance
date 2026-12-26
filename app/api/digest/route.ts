@@ -5,6 +5,7 @@ import { askGemini } from '@/lib/ai/gemini'
 import { aiAllowed } from '@/lib/ai/limit'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { flow } from '@/lib/utils/money'
+import { must } from '@/lib/utils/must'
 
 // POST /api/digest — generate AI spending roast for the last 7 days
 export async function POST() {
@@ -19,12 +20,14 @@ export async function POST() {
   since.setDate(since.getDate() - 7)
   const sinceStr = since.toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
 
-  const { data: txns } = await supabase
+  const { data: txns } = await must(supabase
     .from('transactions')
     .select('type, amount, currency, expense_category, income_category, merchant_name, description, transaction_date, ledger')
     .eq('user_id', user.id)
+    .neq('ledger', 'business')   // what the shop buys is not my spending
+    .neq('type', 'transfer')
     .gte('transaction_date', sinceStr)
-    .order('transaction_date', { ascending: false })
+    .order('transaction_date', { ascending: false }))
 
   const transactions = txns ?? []
   const { income: totalIncome, expense: totalExpense } = flow(transactions)

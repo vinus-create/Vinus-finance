@@ -8,6 +8,7 @@ import LoansClient from '@/components/loans/LoansClient'
 import type { Loan } from '@/lib/types/app.types'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
+import { must } from '@/lib/utils/must'
 
 export default async function LoansPage() {
   const user = await getCachedUser()
@@ -16,12 +17,12 @@ export default async function LoansPage() {
 
   const { t } = await getServerTranslations()
 
-  const { data: loans } = await supabase
+  const { data: loans } = await must(supabase
     .from('loans')
     .select('*')
     .eq('user_id', user.id)
     .eq('is_active', true)
-    .order('created_at', { ascending: false })
+    .order('created_at', { ascending: false }))
 
   const activeLoans = (loans ?? []) as Loan[]
 

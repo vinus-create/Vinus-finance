@@ -16,6 +16,7 @@ import type { ExpenseCategory, IncomeCategory, TransactionType, LedgerType } fro
 import type { Account } from '@/lib/types/app.types'
 import { IconTile, ic } from '@/components/ui/icon'
 import ReceiptField from '@/components/receipts/ReceiptField'
+import { asType } from '@/lib/utils/statement-rows'
 
 interface Txn {
   id: string
@@ -29,6 +30,7 @@ interface Txn {
   transaction_date: string
   transaction_time: string | null
   account_name: string
+  to_account_name?: string | null
   ledger?: LedgerType
 }
 
@@ -46,7 +48,8 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
   const [description, setDescription] = useState(txn.merchant_name || txn.description || '')
   const [date, setDate] = useState(txn.transaction_date)
   const [time, setTime] = useState(txn.transaction_time ?? '')
-  const [accountName, setAccountName] = useState(txn.account_name)
+  const [accountName, setAccountName] = useState(txn.account_name)   // a transfer: where it left. '' = one of mine, not known which
+  const [toAccount, setToAccount] = useState(txn.to_account_name ?? '')
   const [expenseCat, setExpenseCat] = useState<ExpenseCategory | null>(txn.expense_category as ExpenseCategory | null)
   const [incomeCat, setIncomeCat] = useState<IncomeCategory | null>(txn.income_category as IncomeCategory | null)
   const [ledger, setLedger] = useState<LedgerType>(txn.ledger ?? 'personal')
@@ -63,6 +66,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
     setDate(txn.transaction_date)
     setTime(txn.transaction_time ?? '')
     setAccountName(txn.account_name)
+    setToAccount(txn.to_account_name ?? '')
     setLedger(txn.ledger ?? 'personal')
     setExpenseCat(txn.expense_category as ExpenseCategory | null)
     setIncomeCat(txn.income_category as IncomeCategory | null)
@@ -84,13 +88,12 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
   }, [open])
 
   function handleTypeChange(newType: TransactionType) {
-    setType(newType)
-    if (newType === 'expense') { setExpenseCat(expenseCat ?? 'other_expense'); setIncomeCat(null) }
-    else if (newType === 'income') { setIncomeCat(incomeCat ?? 'other_income'); setExpenseCat(null) }
-    else { setExpenseCat(null); setIncomeCat(null) }
+    const r = asType({ type, account_name: accountName, to_account_name: toAccount || null, expense_category: expenseCat, income_category: incomeCat }, newType)
+    setType(r.type); setAccountName(r.account_name); setToAccount(r.to_account_name ?? ''); setExpenseCat(r.expense_category); setIncomeCat(r.income_category)
   }
 
   async function handleSave() {
+    if (type === 'transfer' && accountName === toAccount) { setError(accountName ? L('来源和目标户口不能相同') : L('至少选一个户口')); return }
     setSaving(true)
     setError(null)
     try {
@@ -111,6 +114,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
           transaction_date: date,
           transaction_time: time || null,
           account_name: accountName,
+          to_account_name: type === 'transfer' ? toAccount || null : null,
           ledger,
         })
         .eq('id', txn.id)
@@ -182,8 +186,8 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
             ))}
           </div>
 
-          {/* Personal / Business ledger toggle */}
-          <div className="flex items-center gap-2">
+          {/* Personal / Business ledger toggle. A transfer has none: its two accounts say whose money it is */}
+          {type !== 'transfer' && <div className="flex items-center gap-2">
             <span className="text-[11px] text-muted-foreground font-medium">{t.ledger_label}:</span>
             <div className="flex rounded-lg border border-border overflow-hidden text-xs">
               {(['personal', 'business'] as LedgerType[]).map(l => (
@@ -200,7 +204,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
 
           {/* Description + Amount */}
           <div className="grid grid-cols-5 gap-2">
@@ -275,7 +279,20 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
           )}
 
           {/* Account picker */}
-          <div className="space-y-1.5">
+          {type === 'transfer' ? (
+            <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+              {([[L('从'), accountName, setAccountName], [L('到'), toAccount, setToAccount]] as const).map(([label, value, set], i) => (
+                <label key={label} className={`min-w-0 text-[11px] font-semibold text-muted-foreground ${i ? 'col-start-3' : ''}`}>{label}
+                  <select value={value} onChange={e => set(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-2 text-sm font-normal text-foreground">
+                    <option value="">{L('另一个户口（还不知道）')}</option>
+                    {value && !accounts.some(a => a.name === value) && <option value={value}>{value}</option>}
+                    {accounts.map(a => <option key={a.id} value={a.name}>{a.name}</option>)}
+                  </select>
+                </label>
+              ))}
+              <span aria-hidden className="col-start-2 row-start-1 pb-3 text-muted-foreground">→</span>
+            </div>
+          ) : <div className="space-y-1.5">
             <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{t.preview_account_label}</p>
             <div className="flex gap-1.5 flex-wrap">
               {accounts.map(acct => (
@@ -293,7 +310,7 @@ export default function EditTransactionSheet({ txn, open, onClose, onSaved }: Pr
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
 
           {type !== 'transfer' && <ReceiptField txnId={txn.id} />}
 

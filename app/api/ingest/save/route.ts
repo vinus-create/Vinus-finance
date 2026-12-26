@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { computeDedupHash } from '@/lib/utils/dedup'
-import { matchTransfersAgainstDb, type DbTxnLite } from '@/lib/utils/transfer-match'
+import { computeDedupHash, splitKnown } from '@/lib/utils/dedup'
+import { bookAround, joinNew, loadMe } from '@/lib/utils/match-book'
 import { detectAndRecordLoanPayments, type InsertedTxnLite } from '@/lib/utils/loan-payment-detect'
 import { pickAccount, type AccountLite } from '@/lib/utils/account-alias'
 import type { IngestSaveRequest, SaveTransactionRow } from '@/lib/types/ingest.types'
 import { matchManualEntries, type ManualRow } from '@/lib/utils/manual-match'
-import { selectIn } from '@/lib/utils/select-all'
 import { must } from '@/lib/utils/must'
 import { alertOwner } from '@/lib/notifications/alert'
 import { getServerTranslations } from '@/lib/i18n/server'
@@ -54,11 +53,9 @@ async function save(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'No transactions to save' }, { status: 400 })
   }
 
-  const { data: accountRows } = await supabase
-    .from('accounts')
-    .select('id, name, institution, account_type, is_active')
-    .eq('user_id', user.id)
-  const existingNames = new Set((accountRows ?? []).map(a => a.name.toLowerCase()))
+  const me = await loadMe(supabase, user.id)
+  const statement = body.statementSync?.account_name || null
+  const existingNames = new Set(me.all.map(a => a.name.toLowerCase()))
   const createdAccounts: string[] = []
 
   // 0. Map AI-supplied names onto the user's ACTIVE accounts (only when there is
@@ -66,7 +63,7 @@ async function save(request: NextRequest) {
   //    deactivated auto-created account instead of "TNG eWallet", and those rows
   //    vanished from every account page.
   {
-    const active = (accountRows ?? []).filter(a => a.is_active) as AccountLite[]
+    const active: AccountLite[] = me.accounts
     const creating = body.createAccount?.suggested_name?.toLowerCase()
     const remap = (n: string | null | undefined) => {
       if (!n || n.toLowerCase() === creating) return n
@@ -120,89 +117,52 @@ async function save(request: NextRequest) {
     if (!e) { existingNames.add(lower); createdAccounts.push(name) }
   }
 
-  // 3. Dedup safety net (idempotency: double-tap save / re-submitted batch).
+  // 3. Dedup safety net (the same statement saved from two tabs, or one that overlaps the last one).
   //    Rows the user explicitly overrode are always inserted.
-  const toInsert: SaveTransactionRow[] = []
-  let incomingHashes: string[] = []
-  let skippedDuplicates = 0
-  {
-    const hashes = rows.map(t => computeDedupHash(
-      user.id, t.account_name, t.transaction_date, t.type,
-      t.amount, t.reference_number ?? null, t.description || null,
-    ))
-    incomingHashes = hashes
-    const existing = await selectIn<{ dedup_hash: string | null }>(hashes, part => supabase
-      .from('transactions')
-      .select('dedup_hash')
-      .eq('user_id', user.id)
-      .in('dedup_hash', part))
-    const dbCount = new Map<string, number>()
-    for (const r of existing) {
-      if (r.dedup_hash) dbCount.set(r.dedup_hash, (dbCount.get(r.dedup_hash) ?? 0) + 1)
-    }
-    const seen = new Map<string, number>()
-    rows.forEach((t, i) => {
-      const h = hashes[i]
-      const nth = seen.get(h) ?? 0
-      seen.set(h, nth + 1)
-      const m = dbCount.get(h) ?? 0
-      if (t.is_duplicate_override || nth >= m) toInsert.push(t)
-      else skippedDuplicates++
-    })
-  }
+  const { fresh: toInsert, known } = await splitKnown(supabase, user.id, rows.filter(t => !t.is_duplicate_override), statement)
+  let skippedDuplicates = known.length
+  toInsert.push(...rows.filter(t => t.is_duplicate_override))
 
-  // 3b. Cross-import transfer matching: an incoming leg may pair with a row
-  //     imported earlier from the other account's statement. The existing row
-  //     becomes the transfer (trigger re-balances), the incoming leg is dropped.
+  // 3b. Is a line the other half of something that is in the book already?
   let mergedTransfers = 0
   let mergedManual = 0
   let finalRows: SaveTransactionRow[] = toInsert
-  {
-    const dates = toInsert.map(t => t.transaction_date).filter(Boolean).sort()
-    if (dates.length > 0) {
-      const from = new Date(new Date(dates[0]).getTime() - 7 * 86_400_000).toISOString().slice(0, 10)
-      const to = new Date(new Date(dates[dates.length - 1]).getTime() + 7 * 86_400_000).toISOString().slice(0, 10)
-      const { data: recent } = await supabase
-        .from('transactions')
-        .select('id, type, amount, account_name, to_account_name, transaction_date, description, merchant_name, expense_category, income_category, import_batch_id, dedup_hash')
-        .eq('user_id', user.id)
-        .gte('transaction_date', from)
-        .lte('transaction_date', to)
+  if (toInsert.length > 0) {
+    let book = await bookAround(supabase, user.id, toInsert.map(t => t.transaction_date), me.all)
 
-      // 3c. Typed in by hand (app or Telegram) and now printed on the statement: keep the typed
-      //     row, move it to the bank's account and date, and do not insert it a second time.
-      let pending = toInsert
-      const mergedIds = new Set<string>()
-      const stmt = body.statementSync?.account_name
-        ? (await supabase.from('accounts').select('account_type, last_statement_date').eq('user_id', user.id).eq('name', body.statementSync.account_name).maybeSingle()).data
-        : null
-      if (stmt && body.statementSync) {
-        const typed = matchManualEntries(toInsert.filter(t => !t.is_duplicate_override), (recent ?? []) as ManualRow[], {
-          account: body.statementSync.account_name, accountIsCash: stmt.account_type === 'cash', lastStatementDate: stmt.last_statement_date, incomingHashes: new Set(incomingHashes),
-        })
-        const kept = new Set<SaveTransactionRow>(typed.rows)
-        for (const m of typed.merges) {
-          const { error } = await supabase.from('transactions').update({ ...m.patch, import_batch_id: body.batchId ?? null }).eq('id', m.id).eq('user_id', user.id)
-          if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
-          mergedManual++
-          mergedIds.add(m.id)
-        }
-        pending = toInsert.filter(t => t.is_duplicate_override || kept.has(t))
+    // Typed in by hand (app or Telegram) and now printed on the statement: keep the typed
+    // row, move it to the bank's account and date, and do not insert it a second time.
+    const stmt = me.all.find(a => a.is_active && a.name === statement)
+    if (statement && stmt) {
+      const incomingHashes = new Set(rows.map(t => computeDedupHash(user.id, t.account_name, t.transaction_date, t.type, t.amount, t.reference_number ?? null, t.description || null)))
+      const typed = matchManualEntries(toInsert.filter(t => !t.is_duplicate_override), book as ManualRow[], {
+        account: statement, accountIsCash: stmt.account_type === 'cash', lastStatementDate: stmt.last_statement_date, incomingHashes,
+      })
+      for (const m of typed.merges) {
+        await must(supabase.from('transactions').update({ ...m.patch, import_batch_id: body.batchId ?? null }).eq('id', m.id).eq('user_id', user.id))
+        mergedManual++
       }
-      const matched = matchTransfersAgainstDb(pending, ((recent ?? []) as DbTxnLite[]).filter(r => !mergedIds.has(r.id)))
-      finalRows = matched.rows as SaveTransactionRow[]
-      mergedTransfers = matched.droppedCount
-      for (const c of matched.conversions) {
-        await must(supabase.from('transactions').update({
-          type: 'transfer',
-          expense_category: null,
-          income_category: null,
-          account_name: c.account_name,
-          to_account_name: c.to_account_name,
-          is_tax_deductible: false,
-        }).eq('id', c.id).eq('user_id', user.id))
-      }
+      const kept = new Set(typed.rows), merged = new Set(typed.merges.map(m => m.id))
+      finalRows = toInsert.filter(t => t.is_duplicate_override || kept.has(t))
+      book = book.filter(r => !merged.has(r.id))
     }
+
+    // Bank A says "out", bank B says "in": one movement, one row. The row in the book becomes the transfer (the
+    // trigger puts the balances right) and the new line is not inserted.
+    const gone = new Set<SaveTransactionRow>()
+    for (const m of joinNew(finalRows, book, statement, me)) {
+      const transfer = { type: 'transfer' as const, expense_category: null, income_category: null, account_name: m.from, to_account_name: m.to, is_tax_deductible: false }
+      const [line, ...rest] = m.fresh
+      if (m.old) {
+        // a typed row takes the bank's words, so the same statement imported again finds it
+        const printed = !m.old.printedOn && statement ? { transaction_date: line.transaction_date, description: line.description || m.old.description, reference_number: line.reference_number ?? null, import_batch_id: body.batchId ?? null } : {}
+        await must(supabase.from('transactions').update({ ...transfer, ...printed }).eq('id', m.old.id).eq('user_id', user.id))
+        gone.add(line)
+      } else Object.assign(line, transfer)
+      for (const t of rest) gone.add(t)
+      mergedTransfers++
+    }
+    finalRows = finalRows.filter(t => !gone.has(t))
   }
 
   // 4. Insert — the DB trigger applies all balance effects (incl. transfers).
@@ -245,8 +205,12 @@ async function save(request: NextRequest) {
 
   // 5. Batch bookkeeping. Counted in the database, so a second attempt never writes 0 over the first one
   if (body.batchId) {
-    const { count } = await supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('import_batch_id', body.batchId)
+    const [{ count }, whose] = await Promise.all([
+      supabase.from('transactions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('import_batch_id', body.batchId),
+      statement ? supabase.from('accounts').select('id').eq('user_id', user.id).eq('name', statement).eq('is_active', true).maybeSingle() : null,
+    ])
     const { error } = await supabase.from('import_batches').update({
+      ...(whose?.data && { account_id: whose.data.id }),      // the account it was saved to: just created, or picked by hand
       status: 'completed',
       inserted_rows: count ?? insertedIds.length,
       duplicate_rows: skippedDuplicates,
@@ -289,6 +253,13 @@ async function save(request: NextRequest) {
         if (error) warning = (await getServerTranslations()).L(L('交易存好了，但户口余额没有更新，请再导入一次这份对账单'))
       }
     }
+  }
+
+  // The statement prints the account's number: keep its last four digits, they recognise the next statement and transfers to it
+  const last4 = body.statementSync?.last4 ?? ''
+  if (statement && /^\d{4}$/.test(last4)) {
+    const acct = me.all.find(a => a.is_active && a.name === statement)
+    if (acct && !acct.account_number) await must(supabase.from('accounts').update({ account_number: last4 }).eq('id', acct.id).eq('user_id', user.id))
   }
 
   // 7. Loan installments → amortization split (principal/interest), loan

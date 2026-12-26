@@ -5,6 +5,7 @@ import PageHeader from '@/components/layout/PageHeader'
 import { getServerTranslations } from '@/lib/i18n/server'
 import type { UserAsset } from '@/lib/types/app.types'
 import AssetsClient from './AssetsClient'
+import { must } from '@/lib/utils/must'
 
 export default async function AssetsPage() {
   const user = await getCachedUser()
@@ -13,11 +14,11 @@ export default async function AssetsPage() {
 
   const { t } = await getServerTranslations()
 
-  const { data } = await supabase
+  const { data } = await must(supabase
     .from('user_assets')
     .select('*')
     .eq('user_id', user.id)
-    .order('estimated_value', { ascending: false })
+    .order('estimated_value', { ascending: false }))
 
   const assets = (data ?? []) as UserAsset[]
   const totalValue = assets.reduce((s, a) => s + a.estimated_value, 0)

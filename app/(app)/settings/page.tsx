@@ -14,6 +14,7 @@ import RuleManager from './RuleManager'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { APP_VERSION } from '@/lib/changelog'
 import { Icon } from '@/components/ui/icon'
+import { must } from '@/lib/utils/must'
 
 export default async function SettingsPage() {
   const user = await getCachedUser()
@@ -22,11 +23,14 @@ export default async function SettingsPage() {
 
   const { t, L } = await getServerTranslations()
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, email_reminders, tax_form_type, phone_number, telegram_id, date_of_birth')
-    .eq('id', user.id)
-    .single()
+  const [{ data: profile }, { data: company }] = await Promise.all([
+    must(supabase
+      .from('profiles')
+      .select('full_name, email_reminders, tax_form_type, phone_number, telegram_id, date_of_birth')
+      .eq('id', user.id)
+      .single()),
+    must(supabase.from('business_profiles').select('business_name').eq('user_id', user.id).maybeSingle()),
+  ])
 
   return (
     <div>
@@ -34,6 +38,7 @@ export default async function SettingsPage() {
       <div className="px-4 mt-4 space-y-4">
         <EditProfileCard
           initialName={profile?.full_name ?? null}
+          initialCompany={company?.business_name ?? null}
           initialPhone={(profile as { phone_number?: string | null })?.phone_number ?? null}
           initialTelegramId={(profile as { telegram_id?: number | null })?.telegram_id?.toString() ?? null}
           initialDob={(profile as { date_of_birth?: string | null })?.date_of_birth ?? null}

@@ -11,6 +11,7 @@ import { getServerTranslations } from '@/lib/i18n/server'
 import { nowMY } from '@/lib/utils/date'
 import { selectAll } from '@/lib/utils/select-all'
 import { mergeReliefs, reliefsFromTxns, type ReliefTxn } from '@/lib/utils/tax-auto'
+import { must } from '@/lib/utils/must'
 
 interface Props {
   searchParams: Promise<{ year?: string }>
@@ -30,21 +31,21 @@ export default async function TaxPage({ searchParams }: Props) {
   const assessmentYear = wanted >= 2020 && wanted <= thisYear ? wanted : month <= 7 ? thisYear - 1 : thisYear
 
   // Fetch profile for tax form type
-  const { data: profile } = await supabase
+  const { data: profile } = await must(supabase
     .from('profiles')
     .select('tax_form_type')
     .eq('id', user.id)
-    .single()
+    .single())
 
   const taxForm: TaxFormType = profile?.tax_form_type ?? 'BE'
 
   // Fetch this year's tax reliefs
-  const { data: reliefs } = await supabase
+  const { data: reliefs } = await must(supabase
     .from('tax_reliefs')
     .select('category, claimed_amount, linked_transaction_ids')
     .eq('user_id', user.id)
     .eq('assessment_year', assessmentYear)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: true }))
 
   const deductible = await selectAll<ReliefTxn>((from, to) => supabase
     .from('transactions')

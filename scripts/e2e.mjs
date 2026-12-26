@@ -69,6 +69,45 @@ try {
   assert.equal(s.warning, undefined); assert.equal(await balance('Bank A'), 200, 'the printed balance wins')
   done('a statement that adds up sets the balance')
 
+  // ── my own money: one bank says "out", the other says "in", weeks apart ──
+  const booked = async amount => (await db(`transactions?select=type,account_name,to_account_name,transaction_date&user_id=eq.${UID}&amount=eq.${amount}&order=transaction_date`)).map(t => [t.type, t.account_name, t.to_account_name, t.transaction_date])
+  const from = (bank_name, rows, info = {}) => upload(statement(rows, { bank_name, ...info }))
+  /** what the review screen sends: every row on the statement's account, a transfer into it keeps the other end */
+  const keep = (read, account = read.detectedAccount.name) => post('/api/ingest/save', { batchId: read.batchId, createAccount: null, transactions: read.transactions.map(t => t.type === 'transfer' && t.to_account_name === account ? t : { ...t, account_name: account }),
+    statementSync: { account_name: account, closing_balance: null, statement_date: null, last4: read.detectedAccount?.last4 } })
+  const money = async () => [await balance('E-Wallet'), await balance('Maybank Savings')].map(n => Math.round(n * 100))
+  const [w0, m0] = await money()
+  const out = () => from('E-Wallet', [line('DuitNow TAN AH KOW', 640.25, { transaction_date: day(-9) }), line('Kopi', 6.5, { transaction_date: day(-9) })])
+  const into = () => from('Maybank Savings', [line('IBG CREDIT', 640.25, { type: 'income', income_category: 'other_income', expense_category: null, transaction_date: day(-8) })])
+  await keep(await out())
+  assert.deepEqual(await booked(640.25), [['transfer', 'E-Wallet', null, day(-9)]], 'my name on it: my money, not spending')
+  assert.deepEqual(await money(), [w0 - 64675, m0], 'it left, and has not arrived anywhere yet')
+  const second = await into()
+  assert.deepEqual([second.transactions[0].joins, second.transactions[0].type, second.transactions[0].account_name, second.transactions[0].to_account_name], [day(-9), 'transfer', 'E-Wallet', 'Maybank Savings'], 'the review screen says so before it is saved')
+  assert.equal((await keep(second)).mergedTransfers, 1)
+  const one = [['transfer', 'E-Wallet', 'Maybank Savings', day(-9)]]
+  assert.deepEqual([await booked(640.25), await money()], [one, [w0 - 64675, m0 + 64025]], 'one row that knows both ends, and it arrived')
+  for (const again of [await out(), await into()]) if (again.transactions.length) await keep(again)
+  assert.deepEqual([await booked(640.25), await money(), (await booked(6.5)).length], [one, [w0 - 64675, m0 + 64025], 1], 'both statements once more: nothing new')
+  await keep(await from('Shop Bank', [line('ACMEPARTS SDN BHD', 640.25, { transaction_date: day(-8) })]))
+  assert.deepEqual((await booked(640.25)).map(r => r[0]), ['transfer', 'expense'], 'a supplier who got the same amount is still a supplier')
+  // typed in on the day itself, then both statements arrive
+  await db('transactions', { method: 'POST', body: JSON.stringify([{ user_id: UID, type: 'transfer', amount: 321, account_name: 'E-Wallet', to_account_name: 'Maybank Savings', transaction_date: day(-6), ledger: 'personal' }]) })
+  await keep(await from('Maybank Savings', [line('FUND TRANSFER', 321, { type: 'income', income_category: 'other_income', expense_category: null, transaction_date: day(-6) })]))
+  await keep(await from('E-Wallet', [line('DuitNow Transfer', 321, { transaction_date: day(-6) })]))
+  assert.deepEqual([await booked(321), await money()], [[['transfer', 'E-Wallet', 'Maybank Savings', day(-6)]], [w0 - 96775, m0 + 96125]], 'typed once, printed twice: one row')
+  done('a transfer between my own accounts is one row, whichever way it comes in')
+
+  // ── which account is this statement? the number says it ──
+  await db(`accounts?name=eq.${encodeURIComponent('Maybank Savings')}`, { method: 'PATCH', body: JSON.stringify({ account_number: '1000-1234-5678' }) })
+  const known = await from('Some Bank Berhad', [line('x', 1)], { account_number: 'XXXX XXXX 5678' })
+  assert.deepEqual([known.detectedAccount?.name, known.detectedAccount?.other_number, known.candidateAccount], ['Maybank Savings', undefined, null], 'typed in full, printed with stars')
+  const other = await from('Maybank', [line('x', 1)], { account_number: '5000 0000 9012' })
+  assert.deepEqual([other.detectedAccount?.name, other.detectedAccount?.other_number, other.candidateAccount?.suggested_name], ['Maybank Savings', '5678', 'Maybank'], 'the same bank, another number: both are offered')
+  await keep(await from('E-Wallet', [line('Teh', 2.2)], { account_number: '0123454321' }))
+  assert.equal((await db('accounts?select=account_number&name=eq.E-Wallet'))[0].account_number, '4321', 'learned from the statement')
+  done('a statement is recognised by its account number')
+
   // ── what the AI could not read is asked, not guessed ──
   const holes = await upload(statement([line('No date', 9, { transaction_date: null }), line('Wrong way round', 9, { transaction_date: `${year - 1}-01-02` }), line('Text amount', '1,234.50'), line('No amount', null), line('Fine', 3)]))
   assert.deepEqual(holes.transactions.map(t => [t.merchant_name, !!t.date_unknown, t.amount]), [['No date', true, 9], ['Wrong way round', true, 9], ['Text amount', false, 1234.5], ['No amount', false, 0], ['Fine', false, 3]])
@@ -131,6 +170,15 @@ try {
     if (lang !== 'zh') assert.deepEqual(seen.replace(/房贷|车贷|旅行|猫粮|信用卡还款|中文/g, '').match(/[^<>"]*[\u3400-\u9fff][^<>"]*/g) ?? [], [], `${p} in ${lang} still has Chinese on it`)
   }
   done(`${pages.length} pages in 3 languages`)
+
+  // ── the same pages for one book at a time ──
+  for (const p of ['/dashboard', '/forecast', '/transactions', '/accounts']) for (const [book, own] of [['personal', 'E-Wallet'], ['business', 'Shop Bank']]) {
+    const r = await app(p, { headers: { cookie: `${cookie}; book=${book}` } }), seen = (await r.text()).replace(/<script[\s\S]*?<\/script>/g, '')
+    assert.equal(r.status, 200, `${p} ${book}`)
+    assert.ok(!/>(?:[^<]*\W)?(?:NaN|undefined)\W/.test(seen), `${p} ${book} shows NaN or undefined`)
+    if (p === '/accounts') assert.ok(seen.includes(own) && !seen.includes(book === 'personal' ? 'Shop Bank' : 'E-Wallet'), `${book}: only its own accounts`)
+  }
+  done('one book at a time')
   assert.equal((await app('/no-such-page')).status, 404)
   console.log('e2e: all checks passed')
 } finally { stop() }

@@ -18,6 +18,8 @@ export interface DetectedAccount {
   closing_balance: number | null
   statement_date?: string | null
   was_created: boolean
+  /** same bank, but the account on file ends in these digits: perhaps this is a second account there */
+  other_number?: string
 }
 
 interface Props {
@@ -35,7 +37,6 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
   const [preview, setPreview] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [detectedAccount, setDetectedAccount] = useState<DetectedAccount | null>(null)
   const [dupBatch, setDupBatch] = useState<{ id: string; created_at: string; inserted_rows: number } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cameraInputRef = useRef<HTMLInputElement>(null)
@@ -69,7 +70,6 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
     setFile(null)
     setPreview(null)
     setError(null)
-    setDetectedAccount(null)
     setDupBatch(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
     if (cameraInputRef.current) cameraInputRef.current.value = ''
@@ -108,7 +108,6 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
       }
       if (!data.success) throw new Error(data.error ?? t.err_parse_failed)
       const acct: DetectedAccount | null = data.detectedAccount ?? null
-      setDetectedAccount(acct)
       onParsed(data.transactions, acct, {
         batchId: data.batchId ?? null,
         duplicates: data.duplicates ?? [],
@@ -209,29 +208,6 @@ export default function PDFParser({ onParsed, onSaved }: Props) {
       <p className="text-xs text-muted-foreground text-center">
         {file ? t.parser_pdf_hint : t.parser_pdf_max}
       </p>
-
-      {/* Detected account badge */}
-      {detectedAccount && (
-        <div className={`flex items-center gap-2 p-3 rounded-xl text-xs ${
-          detectedAccount.was_created
-            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400'
-            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400'
-        }`}>
-          <span className="text-base"><Icon e="🏦" /></span>
-          <div>
-            <p className="font-semibold">
-              {ic(detectedAccount.was_created ? '✨ New account created' : '✓ Linked to account')}
-            </p>
-            <p className="opacity-80">
-              {detectedAccount.name}
-              {detectedAccount.last4 && ` ••••${detectedAccount.last4}`}
-              {detectedAccount.closing_balance !== null
-                ? ` · Balance: RM ${detectedAccount.closing_balance.toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
-                : ''}
-            </p>
-          </div>
-        </div>
-      )}
 
       {error && <p className="text-xs text-red-600">{error}</p>}
 

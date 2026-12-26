@@ -6,13 +6,13 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import EmptyState from '@/components/ui/EmptyState'
 import { ic } from '@/components/ui/icon'
-import { costNames, COST_LINES, type Pnl } from '@/lib/utils/pnl'
+import { addUp, costNames, COST_LINES, type Pnl } from '@/lib/utils/pnl'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import { DATE_LOCALE, dayMonth, monthName } from '@/lib/i18n'
 import { perShop, type Payout, type ShopMonth } from '@/lib/utils/shops'
 
 type Sent = ShopMonth & { found: number; lost: Payout[]; waiting: boolean }
-interface Props { year: number; thisYear: number; total: Pnl; months: Pnl[]; last: string | null; shops: Array<Sent | null> }
+interface Props { year: number; thisYear: number; total: Pnl; months: Pnl[]; last: string | null; taken: number[]; shops: Array<Sent | null> }
 
 const rm = (n: number) => `${n < 0 ? '−' : ''}RM ${Math.abs(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const whole = (n: number) => rm(Math.round(n)).replace('.00', '')
@@ -20,10 +20,14 @@ const share = (s: { sold: number; kept: number }) => s.sold > 0 ? Math.max(0, Ma
 const pct = (part: number, whole: number) => whole > 0 ? `${(part / whole * 100).toFixed(1)}%` : '—'
 const BAR = 56   // px above and below the zero line
 
-export default function PnlClient({ year, thisYear, total, months, last, shops }: Props) {
+export default function PnlClient({ year, thisYear, total, months, last, taken, shops }: Props) {
   const { lang, L } = useLang()
   const [month, setMonth] = useState<number | null>(null)
   const p = month === null ? total : months[month]
+  // Where the profit went. Only months with a bank statement: what was taken in the others is not known yet
+  const known = months.flatMap((m, i) => (month === null || month === i) && m.rows > 0 && !m.estimated ? [i] : [])
+  const k = addUp(known.map(i => months[i])), out = known.reduce((s, i) => s + taken[i], 0)
+  const kept = k.net - k.outside.tax - k.outside.loan - k.outside.invest + k.outside.borrowed - out
   const top = Math.max(1, ...months.map(m => Math.abs(m.net)))
   const anyLoss = months.some(m => m.net < 0)
   const sent = shops.filter(s => s !== null)
@@ -45,7 +49,7 @@ export default function PnlClient({ year, thisYear, total, months, last, shops }
   if (total.rows === 0) return (
     <div className="px-4 pb-24 pt-4">
       {nav}
-      <EmptyState emoji="🏪" title={L('{year} 年没有生意交易', { year })} body={L('导入公司户口的对账单，并选「商业」，这里就会算出赚了多少。')} />
+      <EmptyState emoji="🏪" title={L('{year} 年没有生意交易', { year })} body={L('导入公司户口的对账单，并选「生意」，这里就会算出赚了多少。')} />
     </div>
   )
 
@@ -107,6 +111,24 @@ export default function PnlClient({ year, thisYear, total, months, last, shops }
         </div>
       </section>
 
+      {known.length > 0 && kept !== k.net && (
+        <section className="rounded-2xl border border-border bg-card px-4 py-2">
+          <h2 className="pt-2 text-sm font-semibold">{L('赚的钱去了哪里')}</h2>
+          {waiting.length > 0 && month === null && <p className="text-xs text-muted-foreground">{L('只算有对账单的月份：{months}', { months: known.length > 1 ? `${name(known[0])} – ${name(known[known.length - 1])}` : name(known[0]) })}</p>}
+          {line(L('净利'), k.net)}
+          {out !== 0 && line(out > 0 ? L('拿给自己') : L('你放回'), -out)}
+          {k.outside.tax !== 0 && line(L('所得税'), -k.outside.tax)}
+          {k.outside.loan !== 0 && line(L('还贷款'), -k.outside.loan)}
+          {k.outside.invest !== 0 && line(L('投资、储蓄'), -k.outside.invest)}
+          {k.outside.borrowed !== 0 && line(L('平台借给你的钱'), k.outside.borrowed)}
+          <div className="flex items-baseline justify-between gap-3 border-t border-border py-2.5 font-semibold">
+            <span className="text-sm">{kept < 0 ? L('用掉的比赚的多') : L('留在生意')}</span>
+            <span className={cn('text-sm tabular-nums', kept < 0 && 'text-red-600')}>{rm(kept)}</span>
+          </div>
+          <p className="pb-2 text-xs text-muted-foreground">{L('拿给自己的钱不是成本，所以不会让净利变少。')}</p>
+        </section>
+      )}
+
       {p.unsorted > 0 && (
         <Link href="/tidy" className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <span>{L('还有 {unsorted} 笔没有分类，分好了会更准', { unsorted: p.unsorted })}</span><ChevronRight className="size-4 shrink-0" />
@@ -145,20 +167,10 @@ export default function PnlClient({ year, thisYear, total, months, last, shops }
           </details>
         ))}
 
-      {(p.outside.tax !== 0 || p.outside.loan !== 0 || p.outside.invest !== 0 || p.outside.borrowed !== 0) && (
-        <section className="rounded-2xl border border-border bg-card px-4 py-2">
-          <p className="pt-2 text-xs text-muted-foreground">{L('不算赚，也不算成本')}</p>
-          {p.outside.borrowed !== 0 && line(L('平台借给你的钱'), p.outside.borrowed)}
-          {p.outside.tax !== 0 && line(L('所得税'), -p.outside.tax)}
-          {p.outside.loan !== 0 && line(L('还贷款'), -p.outside.loan)}
-          {p.outside.invest !== 0 && line(L('投资、储蓄'), -p.outside.invest)}
-        </section>
-      )}
-
       <details className="rounded-2xl border border-border bg-card p-4 text-sm">
         <summary className="cursor-pointer font-medium">{L('怎么算的')}</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted-foreground">
-          <li>{L('只算「商业」的交易，按钱进出户口的那一天算。')}</li>
+          <li>{L('只算「生意」的交易，按钱进出户口的那一天算。')}</li>
           <li>{L('进货在付款时就算成本，还没卖出的货也算在内，所以看全年比看单月准。')}</li>
           {sent.length > 0 ? <>
             <li>{L('平台的收入和扣费来自 HQ 的每月结算（每月 5 日更新），按平台放款的月份算，外币用当月平均汇率。广告包括联盟佣金。')}</li>

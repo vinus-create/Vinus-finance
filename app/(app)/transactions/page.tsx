@@ -2,7 +2,6 @@ import { Suspense } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { getCachedUser } from '@/lib/supabase/get-user'
 import { redirect } from 'next/navigation'
-import Link from 'next/link'
 import PageHeader from '@/components/layout/PageHeader'
 import MonthNav from '@/components/transactions/MonthNav'
 import TransactionsController from '@/components/transactions/TransactionsController'
@@ -13,13 +12,18 @@ import TransactionSearch from '@/components/transactions/TransactionSearch'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { DATE_LOCALE } from '@/lib/i18n/index'
-import { flow, type FlowRow } from '@/lib/utils/money'
+import BookSwitch from '@/components/layout/BookSwitch'
+import { chosenBook, loadBooks } from '@/lib/supabase/books'
+import { ofBook, signed, whereItWent, type BookRow } from '@/lib/utils/books'
+import { selectAll } from '@/lib/utils/select-all'
 import { todayMY, nowMY } from '@/lib/utils/date'
 import { ic } from '@/components/ui/icon'
 
 interface Props {
-  searchParams: Promise<{ month?: string; new?: string; ledger?: string; q?: string }>
+  searchParams: Promise<{ month?: string; new?: string; q?: string }>
 }
+const money = (n: number) => `${n < 0 ? '−' : ''}RM ${Math.abs(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+type Row = BookRow & { id: string; amount: number; description: string | null; merchant_name: string | null; transaction_date: string }
 
 export default async function TransactionsPage({ searchParams }: Props) {
   const params = await searchParams
@@ -38,11 +42,6 @@ export default async function TransactionsPage({ searchParams }: Props) {
     month = m
   }
 
-  // Ledger filter
-  const ledgerFilter = params.ledger === 'personal' ? 'personal'
-    : params.ledger === 'business' ? 'business'
-    : null // null = all
-
   // Search query
   const searchQuery = params.q?.trim() ?? ''
 
@@ -54,52 +53,38 @@ export default async function TransactionsPage({ searchParams }: Props) {
 
   const monthParam = `${year}-${mm}`
 
-  // Try with ledger column; fall back gracefully if SQL migration not yet run
-  let txns: Array<Record<string, unknown>> | null = null
-  {
-    const q = supabase
+  const [rows, books] = await Promise.all([
+    selectAll<Row>((from, to) => supabase
       .from('transactions')
-      .select('id, type, amount, currency, description, merchant_name, expense_category, income_category, transaction_date, transaction_time, account_name, ledger')
+      .select('id, type, amount, currency, description, merchant_name, expense_category, income_category, transaction_date, transaction_time, account_name, to_account_name, ledger')
       .eq('user_id', user.id)
       .gte('transaction_date', startOfMonth)
       .lte('transaction_date', endOfMonth)
       .order('transaction_date', { ascending: false })
-      .order('transaction_time', { ascending: false, nullsFirst: false })
-    const { data: d1, error: e1 } = await (ledgerFilter ? q.eq('ledger', ledgerFilter) : q)
-    if (e1) {
-      const { data: d2 } = await supabase
-        .from('transactions')
-        .select('id, type, amount, currency, description, merchant_name, expense_category, income_category, transaction_date, transaction_time, account_name')
-        .eq('user_id', user.id)
-        .gte('transaction_date', startOfMonth)
-        .lte('transaction_date', endOfMonth)
-        .order('transaction_date', { ascending: false })
-      .order('transaction_time', { ascending: false, nullsFirst: false })
-      txns = (d2 ?? []).map(r => ({ ...r, ledger: 'personal' }))
-    } else {
-      txns = d1
-    }
-  }
+      .order('transaction_time', { ascending: false, nullsFirst: false }).order('id')
+      .range(from, to)),
+    loadBooks(supabase, user.id),
+  ])
+  const book = await chosenBook(books.hasBusiness)
+  const txns = ofBook(book, rows, books.isBusiness)
 
-  // Client-side search filter (keyword match on merchant + description)
   const filtered = searchQuery
-    ? (txns ?? []).filter(txn => {
-        const haystack = `${txn.merchant_name ?? ''} ${txn.description ?? ''}`.toLowerCase()
-        return haystack.includes(searchQuery.toLowerCase())
-      })
-    : (txns ?? [])
+    ? txns.filter(txn => `${txn.merchant_name ?? ''} ${txn.description ?? ''} ${txn.type === 'transfer' ? `${txn.account_name} ${txn.to_account_name ?? ''}` : ''}`.toLowerCase().includes(searchQuery.toLowerCase()))
+    : txns
 
-  // Month summary — internal transfers excluded from both income and expense
-  // Sums are MYR-only. Foreign rows are converted at parse time; any that
-  // couldn't be (no FX rate) stay listed but are excluded here and flagged.
-  const isMYR = (t: Record<string, unknown>) => ((t.currency as string | null) ?? 'MYR') === 'MYR'
-  const foreignCount = txns?.filter(t => !isMYR(t)).length ?? 0
-  const { income: totalIncome, expense: totalExpense } = flow((txns ?? []) as unknown as FlowRow[])
+  // Month summary. Foreign rows are converted when they are read; any that could not be (no FX rate) stay listed but are not added up
+  const foreignCount = txns.filter(t => (t.currency ?? 'MYR') !== 'MYR').length
+  const w = whereItWent(rows, books.isBusiness)
+  const sums: Array<{ text: string; n: number; colour?: string }> = book === 'business'
+    ? [{ text: L('收入'), n: w.business.in, colour: 'text-emerald-700' }, { text: L('支出'), n: -w.business.out }, { text: w.toMe < 0 ? L('你放回') : L('拿给自己'), n: -w.toMe, colour: 'text-blue-700 dark:text-blue-400' }]
+    : book === 'personal'
+    ? [{ text: L('收入'), n: w.personal.in, colour: 'text-emerald-700' }, { text: w.toMe < 0 ? L('放回生意') : L('从生意'), n: w.toMe, colour: 'text-blue-700 dark:text-blue-400' }, { text: L('支出'), n: -w.personal.out }]
+    : [{ text: L('收入'), n: w.personal.in + w.business.in, colour: 'text-emerald-700' }, { text: L('支出'), n: -w.personal.out - w.business.out }]
 
   // Group by date (use filtered list)
   const groups: Record<string, typeof filtered> = {}
   for (const txn of filtered) {
-    const dateKey = txn.transaction_date as string
+    const dateKey = txn.transaction_date
     if (!groups[dateKey]) groups[dateKey] = []
     groups[dateKey]!.push(txn)
   }
@@ -130,31 +115,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
       {/* Month navigation */}
       <MonthNav year={year} month={month} />
 
-      {/* Ledger filter pills */}
-      <div className="flex gap-2 px-4 pt-3 pb-1">
-        {[
-          { key: null,         label: t.txn_filter_all },
-          { key: 'personal',   label: `👤 ${t.txn_filter_personal}` },
-          { key: 'business',   label: `🏪 ${t.txn_filter_business}` },
-        ].map(({ key, label }) => {
-          const href = key
-            ? `/transactions?month=${monthParam}&ledger=${key}`
-            : `/transactions?month=${monthParam}`
-          return (
-            <Link
-              key={key ?? 'all'}
-              href={href}
-              className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
-                ledgerFilter === key
-                  ? 'bg-emerald-700 border-emerald-700 text-white font-semibold'
-                  : 'border-border text-muted-foreground hover:bg-muted'
-              }`}
-            >
-              {ic(label)}
-            </Link>
-          )
-        })}
-      </div>
+      {books.hasBusiness && <BookSwitch book={book} />}
 
       {/* Search bar */}
       <Suspense>
@@ -162,17 +123,15 @@ export default async function TransactionsPage({ searchParams }: Props) {
       </Suspense>
 
       {/* Month summary strip */}
-      {(txns?.length ?? 0) > 0 && (
-        <div className="flex gap-4 px-4 py-2.5 text-sm border-b border-border bg-muted/30">
-          <span className="text-emerald-700 font-semibold">
-            + RM {totalIncome.toFixed(2)}
-          </span>
-          <span className="text-muted-foreground">−</span>
-          <span className="font-semibold">
-            − RM {totalExpense.toFixed(2)}
-          </span>
-          <span className="text-muted-foreground ml-auto">
-            {txns?.length} {t.txn_records}
+      {txns.length > 0 && (
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-1 border-b border-border bg-muted/30 px-4 py-2.5">
+          {sums.map(x => (
+            <p key={x.text} className="text-xs text-muted-foreground">{x.text}
+              <span className={`block text-sm font-semibold tabular-nums ${x.colour ?? 'text-foreground'}`}>{x.n > 0 && '+'}{money(x.n)}</span>
+            </p>
+          ))}
+          <span className="ml-auto text-xs text-muted-foreground">
+            {txns.length} {t.txn_records}
             {foreignCount > 0 && <span className="ml-1 text-amber-700">{L('（{foreignCount} 笔外币未计入合计）', { foreignCount })}</span>}
           </span>
         </div>
@@ -202,18 +161,14 @@ export default async function TransactionsPage({ searchParams }: Props) {
                   {formatDate(dateStr)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  RM {groups[dateStr]!
-                    .reduce((s, txn) => !isMYR(txn) ? s : txn.type === 'income' ? s + Number(txn.amount)
-                      : txn.type === 'expense' ? s - Number(txn.amount)
-                      : s, 0)  // transfers move money between own accounts — not spending
-                    .toFixed(2)}
+                  {money(groups[dateStr]!.reduce((s, txn) => s + signed(txn), 0))}
                 </p>
               </div>
 
               {/* Transactions for this date */}
               <div className="px-4 space-y-1.5">
                 {groups[dateStr]!.map((txn) => (
-                  <TransactionRow key={txn.id as string} txn={txn as unknown as Parameters<typeof TransactionRow>[0]['txn']} lang={lang} />
+                  <TransactionRow key={txn.id} txn={txn as unknown as Parameters<typeof TransactionRow>[0]['txn']} lang={lang} book={book} />
                 ))}
               </div>
             </div>

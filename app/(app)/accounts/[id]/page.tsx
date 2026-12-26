@@ -8,6 +8,8 @@ import AccountTile from '@/components/accounts/AccountTile'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { ic } from '@/components/ui/icon'
+import { last4 } from '@/lib/utils/account-alias'
+import { must } from '@/lib/utils/must'
 
 const STEP = 200   // ponytail: tops out at 1000 rows (Supabase's cap per request); older ones are on the month pages
 
@@ -27,12 +29,13 @@ export default async function AccountDetailPage({ params, searchParams }: Props)
   const { t, lang, L } = await getServerTranslations()
 
   // Fetch account
-  const { data: account } = await supabase
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
+  const { data: account } = await must(supabase
     .from('accounts')
     .select('*')
     .eq('id', id)
     .eq('user_id', user.id)
-    .single()
+    .maybeSingle())
 
   if (!account) notFound()
 
@@ -43,12 +46,12 @@ export default async function AccountDetailPage({ params, searchParams }: Props)
   // would need PostgREST quoting.
   const cols = 'id, type, amount, currency, description, merchant_name, expense_category, income_category, transaction_date, transaction_time, account_name, to_account_name, ledger, created_at'
   const [{ data: booked }, { data: incoming }] = await Promise.all([
-    supabase.from('transactions').select(cols)
+    must(supabase.from('transactions').select(cols)
       .eq('user_id', user.id).eq('account_name', account.name)
-      .order('transaction_date', { ascending: false }).order('id').limit(show + 1),
-    supabase.from('transactions').select(cols)
+      .order('transaction_date', { ascending: false }).order('id').limit(show + 1)),
+    must(supabase.from('transactions').select(cols)
       .eq('user_id', user.id).eq('type', 'transfer').eq('to_account_name', account.name)
-      .order('transaction_date', { ascending: false }).order('id').limit(show + 1),
+      .order('transaction_date', { ascending: false }).order('id').limit(show + 1)),
   ])
   const seen = new Set<string>()
   const all = [...(booked ?? []), ...(incoming ?? [])]
@@ -103,7 +106,7 @@ export default async function AccountDetailPage({ params, searchParams }: Props)
             <p className="text-xs text-muted-foreground">
               {account.institution ?? ''}
               {account.institution && account.account_number ? ' · ' : ''}
-              {account.account_number ? `••••${account.account_number}` : ''}
+              {last4(account.account_number) && `••••${last4(account.account_number)}`}
             </p>
           </div>
         </div>

@@ -66,7 +66,7 @@ export default function TransferForm({ onSaved }: Props) {
         type: 'transfer',
         amount: amt,
         currency: 'MYR',
-        merchant_name: note.trim() || `${fromAccount} → ${toAccount}`,
+        merchant_name: note.trim() || null,
         description: note.trim() || null,
         transaction_date: date,
         transaction_time: time || null,

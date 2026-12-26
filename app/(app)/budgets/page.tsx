@@ -7,6 +7,7 @@ import type { ExpenseCategory } from '@/lib/types/app.types'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { DATE_LOCALE } from '@/lib/i18n/index'
 import { nowMY } from '@/lib/utils/date'
+import { must } from '@/lib/utils/must'
 
 export default async function BudgetsPage() {
   const user = await getCachedUser()
@@ -26,19 +27,19 @@ export default async function BudgetsPage() {
 
   // Fetch this month's budgets and actual spend in parallel
   const [{ data: budgets }, { data: txns }] = await Promise.all([
-    supabase
+    must(supabase
       .from('budgets')
       .select('id, expense_category, budget_amount')
       .eq('user_id', user.id)
       .eq('period_year', year)
-      .eq('period_month', month),
-    supabase
+      .eq('period_month', month)),
+    must(supabase
       .from('transactions')
       .select('expense_category, amount')
       .eq('user_id', user.id)
-      .eq('type', 'expense')
+      .eq('type', 'expense').eq('currency', 'MYR').neq('ledger', 'business')   // the shop's costs are not household spending
       .gte('transaction_date', startOfMonth)
-      .lte('transaction_date', endOfMonth),
+      .lte('transaction_date', endOfMonth)),
   ])
 
   // Build spend map per category

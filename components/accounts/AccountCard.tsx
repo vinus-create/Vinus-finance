@@ -6,15 +6,17 @@ import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useLang } from '@/lib/i18n/LanguageProvider'
 import AccountTile from './AccountTile'
-import type { Account } from '@/lib/types/app.types'
+import type { Account, Whose } from '@/lib/types/app.types'
 import { Icon } from '@/components/ui/icon'
+import { last4 } from '@/lib/utils/account-alias'
 
 interface Props {
   account: Account
+  whose?: Whose
   onEdit: () => void
 }
 
-export default function AccountCard({ account, onEdit }: Props) {
+export default function AccountCard({ account, whose, onEdit }: Props) {
   const { t, L } = useLang()
   const router = useRouter()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -51,12 +53,10 @@ export default function AccountCard({ account, onEdit }: Props) {
       <div className="flex items-center gap-3 flex-1 min-w-0">
         <AccountTile name={`${account.name} ${account.institution ?? ''}`} type={account.account_type} />
         <div className="min-w-0">
-          <p className="text-sm font-semibold truncate">{account.name}</p>
-          <p className="text-xs text-muted-foreground truncate">
-            {account.institution ?? ''}
-            {account.institution && account.account_number ? ' · ' : ''}
-            {account.account_number ? `••••${account.account_number}` : ''}
-            {!account.institution && !account.account_number && t.account_balance_label}
+          <p className="line-clamp-2 text-sm font-semibold leading-snug">{account.name}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+            {whose && whose !== 'personal' && <span title={whose === 'both' ? L('两边都用') : L('生意')} className="shrink-0 rounded-full bg-amber-100 px-1.5 text-[11px] text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">{whose === 'both' && <Icon e="👤" />}<Icon e="🏪" /></span>}
+            <span className="truncate">{last4(account.account_number) ? `••••${last4(account.account_number)}` : account.name.includes(account.institution ?? '') ? '' : account.institution}</span>
           </p>
         </div>
       </div>
